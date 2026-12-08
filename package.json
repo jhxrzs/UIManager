@@ -1,11 +1,11 @@
 {
   "name": "com.jh.uimanager",
-  "version": "2.1.0-preview.2",
+  "version": "2.1.0-preview.3",
   "displayName": "UIManager",
   "description": "基于 UniTask 的轻量级 Unity UI 管理库，支持父子联动、分组互斥、优先级抢占和可取消的异步显隐，内置缓动过渡。",
   "unity": "2019.4",
   "dependencies": {
-    "com.unity.inputsystem": "1.7.0",
+    "com.unity.inputsystem": "1.4.4",
     "com.unity.ugui": "1.0.0",
     "com.cysharp.unitask": "2.5.11",
     "com.unity.modules.animation": "1.0.0"
