@@ -34,6 +34,14 @@ UIManager 是一个基于 UniTask 的 Unity uGUI 界面管理库。通过组件�
 
 继承 `UIBase` 或 `EffectControllerBase` 并重写 `OnDestroy` 时，调用 `base.OnDestroy()`，让旧版 Unity 取消正在执行的显隐或动效并清理订阅。
 
+| Unity API 分界 | 分界前的实现 | 分界起使用的实现 |
+| --- | --- | --- |
+| 2020.2 | `Time.unscaledTime`，流动进度走 `uv1.x` | `Time.unscaledTimeAsDouble`，流动进度走 `uv0.z` |
+| 2020.3 | 逐级检查含失活节点的父链 | `GetComponentInParent<T>(true)` |
+| 2021.1 | 包内集合池 | `UnityEngine.Pool` |
+| 2022.2 | 组件销毁取消源，重建时采集网格 | `destroyCancellationToken` 和 `CanvasRenderer.GetMesh()` |
+| 6000.4 | 实例 ID 和原有 Hierarchy 回调 | 实体 ID 和新版 Hierarchy 回调 |
+
 ## 快速开始
 
 1. 在 Canvas 下创建一个面板，添加 `UIBase` 组件；需要配置按钮、Toggle 或键盘交互时，直接添加 `UIBaseWithShowHideInteraction`。

@@ -127,13 +127,14 @@ namespace JH.Test_UIManager
 
             var mesh = UIFlowMeshProbe.Capture(image);
             var uv = new List<Vector4>();
+            var expectedProgress = Mathf.SmoothStep(0f, 1f, progress);
 #if UNITY_2020_2_OR_NEWER
             mesh.GetUVs(0, uv);
-            foreach (var vertex in uv) Assert.That(vertex.z, Is.EqualTo(progress).Within(0.0001f));
+            foreach (var vertex in uv) Assert.That(vertex.z, Is.EqualTo(expectedProgress).Within(0.0001f));
 #else
             Assert.That(image.canvas.additionalShaderChannels.HasFlag(AdditionalCanvasShaderChannels.TexCoord1));
             mesh.GetUVs(1, uv);
-            foreach (var vertex in uv) Assert.That(vertex.x, Is.EqualTo(progress).Within(0.0001f));
+            foreach (var vertex in uv) Assert.That(vertex.x, Is.EqualTo(expectedProgress).Within(0.0001f));
 #endif
             Assert.That(uv.Count, Is.EqualTo(mesh.vertexCount).And.GreaterThan(4));
         }
