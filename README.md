@@ -13,7 +13,7 @@ UIManager 是一个基于 UniTask 的 Unity uGUI 界面管理库。通过组件�
 
 ## 环境与安装
 
-要求 Unity 6000.4 及以上版本，使用 uGUI。更低版本的 Unity 适配将单独处理，当前版本暂不支持。
+最低支持 Unity 2019.4 LTS，使用 uGUI 和 UniTask 2.5.11。Unity 2019.4 使用 uGUI 1.0.0 和 Input System 1.7.0。Unity 6 工程可以继续使用自带的 uGUI 和项目中已安装的新版 Input System。
 
 在项目的 `Packages/manifest.json` 中加入以下依赖，保留项目已有的其他条目：
 
@@ -26,9 +26,13 @@ UIManager 是一个基于 UniTask 的 Unity uGUI 界面管理库。通过组件�
 }
 ```
 
-也可以在 Unity Package Manager 中通过 Git URL 依次安装 UniTask 和 UIManager。uGUI、Input System 和 Animation 模块会随包依赖安装。使用键盘交互或运行基础示例时，需要在项目设置中启用 Input System；示例的鼠标按钮也使用该输入后端。
+也可以在 Unity Package Manager 中通过 Git URL 依次安装 UniTask 和 UIManager。uGUI、Input System 和 Animation 模块会随包依赖安装。使用独立 TextMesh Pro 包的工程需要保留该依赖，Unity 2019.4 可在项目清单中添加 `"com.unity.textmeshpro": "2.1.1"`。Unity 6 的 TextMesh Pro 由 uGUI 提供。
+
+使用键盘交互或运行基础示例时，需要在项目设置中启用 Input System。示例的鼠标按钮也使用该输入后端。
 
 在自定义程序集内使用 UIManager 时，添加 `com.jh.uimanager.runtime` 和 `UniTask` 程序集引用。安装到正式项目时，建议在 Git URL 后指定标签或提交 SHA，以固定依赖版本。
+
+继承 `UIBase` 或 `EffectControllerBase` 并重写 `OnDestroy` 时，调用 `base.OnDestroy()`，让旧版 Unity 取消正在执行的显隐或动效并清理订阅。
 
 ## 快速开始
 

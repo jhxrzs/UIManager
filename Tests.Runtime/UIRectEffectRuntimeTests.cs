@@ -12,14 +12,14 @@ namespace JH.Test_UIManager
     public partial class Test_UIBase
     {
         /// <summary>Rect 动效的显示端点基准姿态。</summary>
-        private static readonly EffectSerializedRectTransform RectShownPose = new()
+        private static readonly EffectSerializedRectTransform RectShownPose = new EffectSerializedRectTransform()
         {
             anchorPos = Vector2.zero, angle = Vector3.zero, scale = Vector3.one,
             sizeDelta = new Vector2(100, 200), pivot = new Vector2(0.25f, 0.25f)
         };
 
         /// <summary>Rect 动效的隐藏端点基准姿态。</summary>
-        private static readonly EffectSerializedRectTransform RectHiddenPose = new()
+        private static readonly EffectSerializedRectTransform RectHiddenPose = new EffectSerializedRectTransform()
         {
             anchorPos = new Vector2(100, 200), angle = new Vector3(0, 0, 100),
             scale = new Vector3(3, 5, 1), sizeDelta = new Vector2(300, 600),
@@ -173,34 +173,36 @@ namespace JH.Test_UIManager
             // 覆盖条件不成立时的另一条配置或清理路径。
             else ui.Show();
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 启动并保存异步操作（operation），随后检查等待、取消与完成结果。
-            var operation = CaptureException(showing ? ui.ShowAsync(cancellation.Token) : ui.HideAsync(cancellation.Token));
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 确认异步操作（operation）的完成标志为假。
-                Assert.IsFalse(operation.IsCompleted);
-                // 采样真实运行中的控制器，直接设置精确进度，避免按帧计时导致半程断言波动。
-                SampleRectProgress(effect, 0.5f);
-                // 创建预期结果（expected），隔离本用例的资源或观测数据。
-                var expected = new EffectSerializedRectTransform
+                // 启动并保存异步操作（operation），随后检查等待、取消与完成结果。
+                var operation = CaptureException(showing ? ui.ShowAsync(cancellation.Token) : ui.HideAsync(cancellation.Token));
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
                 {
-                    anchorPos = showing ? new Vector2(75, 150) : new Vector2(25, 50),
-                    angle = new Vector3(0, 0, showing ? 25 : 75),
-                    scale = showing ? new Vector3(2.75f, 4.5f, 1) : new Vector3(1.25f, 1.5f, 1),
-                    sizeDelta = showing ? new Vector2(125, 250) : new Vector2(275, 550),
-                    pivot = new Vector2(0.5f, 0.5f)
-                };
-                // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                AssertRectPose((RectTransform)effect.transform, expected);
+                    // 确认异步操作（operation）的完成标志为假。
+                    Assert.IsFalse(operation.IsCompleted);
+                    // 采样真实运行中的控制器，直接设置精确进度，避免按帧计时导致半程断言波动。
+                    SampleRectProgress(effect, 0.5f);
+                    // 创建预期结果（expected），隔离本用例的资源或观测数据。
+                    var expected = new EffectSerializedRectTransform
+                    {
+                        anchorPos = showing ? new Vector2(75, 150) : new Vector2(25, 50),
+                        angle = new Vector3(0, 0, showing ? 25 : 75),
+                        scale = showing ? new Vector3(2.75f, 4.5f, 1) : new Vector3(1.25f, 1.5f, 1),
+                        sizeDelta = showing ? new Vector2(125, 250) : new Vector2(275, 550),
+                        pivot = new Vector2(0.5f, 0.5f)
+                    };
+                    // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                    AssertRectPose((RectTransform)effect.transform, expected);
+                }
+                // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
+                finally { cancellation.Cancel(); }
+                // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
+                yield return WaitForTask(operation);
+                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
             }
-            // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
-            finally { cancellation.Cancel(); }
-            // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
-            yield return WaitForTask(operation);
-            // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
         }
 
         /// <summary>验证全局隐藏曲线覆盖分项曲线且只应用一次缓动。</summary>
@@ -231,24 +233,26 @@ namespace JH.Test_UIManager
             // 覆盖条件不成立时的另一条配置或清理路径。
             else ui.Show();
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 启动并保存异步操作（operation），随后检查等待、取消与完成结果。
-            var operation = CaptureException(showing ? ui.ShowAsync(cancellation.Token) : ui.HideAsync(cancellation.Token));
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 从线性半程进入真实运行路径，全局 InQuad 映射为 0.25，分项不能再次求曲线。
-                SampleRectProgress(effect, 0.5f);
-                // 确认“((RectTransform)effect.transform).anchoredPosition.x”符合“showing ? 75f : 25f”，允许指定的浮点误差。
-                Assert.That(((RectTransform)effect.transform).anchoredPosition.x,
-                    Is.EqualTo(showing ? 75f : 25f).Within(0.001f));
+                // 启动并保存异步操作（operation），随后检查等待、取消与完成结果。
+                var operation = CaptureException(showing ? ui.ShowAsync(cancellation.Token) : ui.HideAsync(cancellation.Token));
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
+                {
+                    // 从线性半程进入真实运行路径，全局 InQuad 映射为 0.25，分项不能再次求曲线。
+                    SampleRectProgress(effect, 0.5f);
+                    // 确认“((RectTransform)effect.transform).anchoredPosition.x”符合“showing ? 75f : 25f”，允许指定的浮点误差。
+                    Assert.That(((RectTransform)effect.transform).anchoredPosition.x,
+                        Is.EqualTo(showing ? 75f : 25f).Within(0.001f));
+                }
+                // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
+                finally { cancellation.Cancel(); }
+                // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
+                yield return WaitForTask(operation);
+                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
             }
-            // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
-            finally { cancellation.Cancel(); }
-            // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
-            yield return WaitForTask(operation);
-            // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
         }
 
         /// <summary>验证隐藏中反向显示从当前姿态开始，并采用新方向的曲线。</summary>
@@ -271,30 +275,32 @@ namespace JH.Test_UIManager
             // 确认“((RectTransform)effect.transform).anchoredPosition.x”符合25f，允许指定的浮点误差。
             Assert.That(((RectTransform)effect.transform).anchoredPosition.x, Is.EqualTo(25f).Within(0.001f));
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 启动并保存显示分支或操作（showing），随后检查等待、取消与完成结果。
-            var showing = CaptureException(ui.ShowAsync(cancellation.Token));
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 确认“((RectTransform)effect.transform).anchoredPosition.x”符合25f，允许指定的浮点误差。
-                Assert.That(((RectTransform)effect.transform).anchoredPosition.x, Is.EqualTo(25f).Within(0.001f),
-                    "反向播放的第一帧不能跳回另一条曲线上的位置。");
-                // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
-                yield return WaitForTask(hiding);
-                // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
-                Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
-                // 旧动画 finally 已运行，新动画的半程仍应从 25 按 OutQuad 前进到 0，即 6.25。
-                SampleRectProgress(effect, 0.5f);
-                // 确认“((RectTransform)effect.transform).anchoredPosition.x”符合6.25f，允许指定的浮点误差。
-                Assert.That(((RectTransform)effect.transform).anchoredPosition.x, Is.EqualTo(6.25f).Within(0.001f));
+                // 启动并保存显示分支或操作（showing），随后检查等待、取消与完成结果。
+                var showing = CaptureException(ui.ShowAsync(cancellation.Token));
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
+                {
+                    // 确认“((RectTransform)effect.transform).anchoredPosition.x”符合25f，允许指定的浮点误差。
+                    Assert.That(((RectTransform)effect.transform).anchoredPosition.x, Is.EqualTo(25f).Within(0.001f),
+                        "反向播放的第一帧不能跳回另一条曲线上的位置。");
+                    // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
+                    yield return WaitForTask(hiding);
+                    // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
+                    Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
+                    // 旧动画 finally 已运行，新动画的半程仍应从 25 按 OutQuad 前进到 0，即 6.25。
+                    SampleRectProgress(effect, 0.5f);
+                    // 确认“((RectTransform)effect.transform).anchoredPosition.x”符合6.25f，允许指定的浮点误差。
+                    Assert.That(((RectTransform)effect.transform).anchoredPosition.x, Is.EqualTo(6.25f).Within(0.001f));
+                }
+                // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
+                finally { cancellation.Cancel(); }
+                // 等待“WaitForTask(showing)”，再检查操作完成后的状态。
+                yield return WaitForTask(showing);
+                // 确认显示分支或操作（showing）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(showing.Result, Is.InstanceOf<OperationCanceledException>());
             }
-            // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
-            finally { cancellation.Cancel(); }
-            // 等待“WaitForTask(showing)”，再检查操作完成后的状态。
-            yield return WaitForTask(showing);
-            // 确认显示分支或操作（showing）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(showing.Result, Is.InstanceOf<OperationCanceledException>());
         }
 
         /// <summary>验证同步显示取代隐藏过渡后立即应用精确显示端点。</summary>
@@ -353,7 +359,7 @@ namespace JH.Test_UIManager
         /// <param name="progress">需要采样的归一化播放进度。</param>
         /// <returns>按给定起终点和进度插值的预期姿态。</returns>
         private static EffectSerializedRectTransform ExpectedRectPose(
-            EffectSerializedRectTransform from, EffectSerializedRectTransform to, float progress) => new()
+            EffectSerializedRectTransform from, EffectSerializedRectTransform to, float progress) => new EffectSerializedRectTransform()
         {
             anchorPos = from.anchorPos + (to.anchorPos - from.anchorPos) * progress,
             angle = from.angle + (to.angle - from.angle) * progress,
@@ -400,56 +406,58 @@ namespace JH.Test_UIManager
                 else { globalUI.Show(); partsUI.Show(); }
 
                 // 创建“globalCancellation”，控制本次显隐的主动取消时机。
-                using var globalCancellation = new CancellationTokenSource();
+                using (var globalCancellation = new CancellationTokenSource())
                 // 创建“partsCancellation”，控制本次显隐的主动取消时机。
-                using var partsCancellation = new CancellationTokenSource();
-                // 启动并保存“globalOperation”，随后检查等待、取消与完成结果。
-                var globalOperation = CaptureException(showing
-                    ? globalUI.ShowAsync(globalCancellation.Token) : globalUI.HideAsync(globalCancellation.Token));
-                // 启动并保存“partsOperation”，随后检查等待、取消与完成结果。
-                var partsOperation = CaptureException(showing
-                    ? partsUI.ShowAsync(partsCancellation.Token) : partsUI.HideAsync(partsCancellation.Token));
-                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-                try
+                using (var partsCancellation = new CancellationTokenSource())
                 {
-                    // 确认“globalOperation”的完成标志为假。
-                    Assert.IsFalse(globalOperation.IsCompleted);
-                    // 确认“partsOperation”的完成标志为假。
-                    Assert.IsFalse(partsOperation.IsCompleted);
-                    // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                    SampleRectProgress(global, 0.5f);
-                    // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                    SampleRectProgress(parts, 0.5f);
-                    // 保存预期结果（expected）的基准值“ExpectedRectPose(showing ? RectHiddenPose : RectShownPose, showing ? RectShownPose : RectHiddenPose…”，供后续比较或恢复。
-                    var expected = ExpectedRectPose(showing ? RectHiddenPose : RectShownPose,
-                        showing ? RectShownPose : RectHiddenPose, halfProgress[i]);
-                    // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                    AssertRectPose((RectTransform)global.transform, expected);
-                    // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                    AssertRectPose((RectTransform)parts.transform, expected);
-                    // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                    AssertRectPose((RectTransform)global.transform,
-                        EffectSerializedRectTransform.GetInstance((RectTransform)parts.transform));
-                    // 确认“ReadRectAmount(global)”满足约束“Is.InRange(0f, 1f)”。
-                    Assert.That(ReadRectAmount(global), Is.InRange(0f, 1f), "表现允许过冲，标准进度仍保持有效范围。");
-                    // 确认“ReadRectAmount(parts)”满足约束“Is.InRange(0f, 1f)”。
-                    Assert.That(ReadRectAmount(parts), Is.InRange(0f, 1f));
+                    // 启动并保存“globalOperation”，随后检查等待、取消与完成结果。
+                    var globalOperation = CaptureException(showing
+                        ? globalUI.ShowAsync(globalCancellation.Token) : globalUI.HideAsync(globalCancellation.Token));
+                    // 启动并保存“partsOperation”，随后检查等待、取消与完成结果。
+                    var partsOperation = CaptureException(showing
+                        ? partsUI.ShowAsync(partsCancellation.Token) : partsUI.HideAsync(partsCancellation.Token));
+                    // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                    try
+                    {
+                        // 确认“globalOperation”的完成标志为假。
+                        Assert.IsFalse(globalOperation.IsCompleted);
+                        // 确认“partsOperation”的完成标志为假。
+                        Assert.IsFalse(partsOperation.IsCompleted);
+                        // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
+                        SampleRectProgress(global, 0.5f);
+                        // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
+                        SampleRectProgress(parts, 0.5f);
+                        // 保存预期结果（expected）的基准值“ExpectedRectPose(showing ? RectHiddenPose : RectShownPose, showing ? RectShownPose : RectHiddenPose…”，供后续比较或恢复。
+                        var expected = ExpectedRectPose(showing ? RectHiddenPose : RectShownPose,
+                            showing ? RectShownPose : RectHiddenPose, halfProgress[i]);
+                        // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                        AssertRectPose((RectTransform)global.transform, expected);
+                        // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                        AssertRectPose((RectTransform)parts.transform, expected);
+                        // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                        AssertRectPose((RectTransform)global.transform,
+                            EffectSerializedRectTransform.GetInstance((RectTransform)parts.transform));
+                        // 确认“ReadRectAmount(global)”满足约束“Is.InRange(0f, 1f)”。
+                        Assert.That(ReadRectAmount(global), Is.InRange(0f, 1f), "表现允许过冲，标准进度仍保持有效范围。");
+                        // 确认“ReadRectAmount(parts)”满足约束“Is.InRange(0f, 1f)”。
+                        Assert.That(ReadRectAmount(parts), Is.InRange(0f, 1f));
+                    }
+                    finally
+                    {
+                        // 取消本轮操作，验证旧任务停止提交成功状态。
+                        globalCancellation.Cancel();
+                        // 取消本轮操作，验证旧任务停止提交成功状态。
+                        partsCancellation.Cancel();
+                    }
+                    // 等待“WaitForTask(globalOperation)”，再检查操作完成后的状态。
+                    yield return WaitForTask(globalOperation);
+                    // 等待“WaitForTask(partsOperation)”，再检查操作完成后的状态。
+                    yield return WaitForTask(partsOperation);
+                    // 确认“globalOperation”的异步结果保留取消语义，不被报告为成功。
+                    Assert.That(globalOperation.Result, Is.InstanceOf<OperationCanceledException>());
+                    // 确认“partsOperation”的异步结果保留取消语义，不被报告为成功。
+                    Assert.That(partsOperation.Result, Is.InstanceOf<OperationCanceledException>());
                 }
-                finally
-                {
-                    // 取消本轮操作，验证旧任务停止提交成功状态。
-                    globalCancellation.Cancel();
-                    // 取消本轮操作，验证旧任务停止提交成功状态。
-                    partsCancellation.Cancel();
-                }
-                // 等待“WaitForTask(globalOperation)”，再检查操作完成后的状态。
-                yield return WaitForTask(globalOperation);
-                // 等待“WaitForTask(partsOperation)”，再检查操作完成后的状态。
-                yield return WaitForTask(partsOperation);
-                // 确认“globalOperation”的异步结果保留取消语义，不被报告为成功。
-                Assert.That(globalOperation.Result, Is.InstanceOf<OperationCanceledException>());
-                // 确认“partsOperation”的异步结果保留取消语义，不被报告为成功。
-                Assert.That(partsOperation.Result, Is.InstanceOf<OperationCanceledException>());
             }
         }
 
@@ -467,51 +475,53 @@ namespace JH.Test_UIManager
             // 提交界面（ui）的显示请求，触发实际生命周期。
             ui.Show();
             // 创建“hideCancellation”，控制本次显隐的主动取消时机。
-            using var hideCancellation = new CancellationTokenSource();
+            using (var hideCancellation = new CancellationTokenSource())
             // 创建“showCancellation”，控制本次显隐的主动取消时机。
-            using var showCancellation = new CancellationTokenSource();
-            // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
-            var hiding = CaptureException(ui.HideAsync(hideCancellation.Token));
-            // 初始化显示分支或操作（showing）为空引用，作为后续回调的观测基准。
-            System.Threading.Tasks.Task<Exception> showing = null;
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
+            using (var showCancellation = new CancellationTokenSource())
             {
-                // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                SampleRectProgress(effect, 0.5f);
-                // 保存矩形变换（rect）的基准值“(RectTransform)effect.transform”，供后续比较或恢复。
-                var rect = (RectTransform)effect.transform;
-                // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                AssertRectPose(rect, ExpectedRectPose(RectShownPose, RectHiddenPose, 1.0876975f));
-                // 保存“overshoot”的基准值“EffectSerializedRectTransform.GetInstance(rect)”，供后续比较或恢复。
-                var overshoot = EffectSerializedRectTransform.GetInstance(rect);
-                // 将显示分支或操作（showing）设为“CaptureException(ui.ShowAsync(showCancellation.Token))”，建立当前测试条件。
-                showing = CaptureException(ui.ShowAsync(showCancellation.Token));
-                // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                AssertRectPose(rect, overshoot);
-                // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
-                yield return WaitForTask(hiding);
-                // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
-                Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
+                // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
+                var hiding = CaptureException(ui.HideAsync(hideCancellation.Token));
+                // 初始化显示分支或操作（showing）为空引用，作为后续回调的观测基准。
+                System.Threading.Tasks.Task<Exception> showing = null;
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
+                {
+                    // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
+                    SampleRectProgress(effect, 0.5f);
+                    // 保存矩形变换（rect）的基准值“(RectTransform)effect.transform”，供后续比较或恢复。
+                    var rect = (RectTransform)effect.transform;
+                    // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                    AssertRectPose(rect, ExpectedRectPose(RectShownPose, RectHiddenPose, 1.0876975f));
+                    // 保存“overshoot”的基准值“EffectSerializedRectTransform.GetInstance(rect)”，供后续比较或恢复。
+                    var overshoot = EffectSerializedRectTransform.GetInstance(rect);
+                    // 将显示分支或操作（showing）设为“CaptureException(ui.ShowAsync(showCancellation.Token))”，建立当前测试条件。
+                    showing = CaptureException(ui.ShowAsync(showCancellation.Token));
+                    // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                    AssertRectPose(rect, overshoot);
+                    // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
+                    yield return WaitForTask(hiding);
+                    // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
+                    Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
 
-                // 旧动画取消收尾之后，新动画仍从捕获的越界姿态独立求值。
-                SampleRectProgress(effect, 0.5f);
-                // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                AssertRectPose(rect, ExpectedRectPose(overshoot, RectShownPose, 1.015625f));
-                // 确认显示分支或操作（showing）的完成标志为假。
-                Assert.IsFalse(showing.IsCompleted);
+                    // 旧动画取消收尾之后，新动画仍从捕获的越界姿态独立求值。
+                    SampleRectProgress(effect, 0.5f);
+                    // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                    AssertRectPose(rect, ExpectedRectPose(overshoot, RectShownPose, 1.015625f));
+                    // 确认显示分支或操作（showing）的完成标志为假。
+                    Assert.IsFalse(showing.IsCompleted);
+                }
+                finally
+                {
+                    // 取消本轮操作，验证旧任务停止提交成功状态。
+                    hideCancellation.Cancel();
+                    // 取消本轮操作，验证旧任务停止提交成功状态。
+                    showCancellation.Cancel();
+                }
+                // 等待“WaitForTask(showing)”，再检查操作完成后的状态。
+                yield return WaitForTask(showing);
+                // 确认显示分支或操作（showing）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(showing.Result, Is.InstanceOf<OperationCanceledException>());
             }
-            finally
-            {
-                // 取消本轮操作，验证旧任务停止提交成功状态。
-                hideCancellation.Cancel();
-                // 取消本轮操作，验证旧任务停止提交成功状态。
-                showCancellation.Cancel();
-            }
-            // 等待“WaitForTask(showing)”，再检查操作完成后的状态。
-            yield return WaitForTask(showing);
-            // 确认显示分支或操作（showing）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(showing.Result, Is.InstanceOf<OperationCanceledException>());
         }
 
         /// <summary>验证过冲取消后重试从实际姿态开始，仍执行完整配置时长。</summary>
@@ -529,73 +539,77 @@ namespace JH.Test_UIManager
                 // 提交界面（ui）的显示请求，触发实际生命周期。
                 ui.Show();
                 // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-                using var cancellation = new CancellationTokenSource();
-                // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
-                var hiding = CaptureException(ui.HideAsync(cancellation.Token));
-                // 声明跨分支使用的观测变量，保留后续创建或采样得到的结果。
-                EffectSerializedRectTransform overshoot;
-                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-                try
+                using (var cancellation = new CancellationTokenSource())
                 {
-                    // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                    SampleRectProgress(effect, 0.5f);
-                    // 将“overshoot”设为“EffectSerializedRectTransform.GetInstance((RectTransform)effect.transform)”，建立当前测试条件。
-                    overshoot = EffectSerializedRectTransform.GetInstance((RectTransform)effect.transform);
-                    // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                    AssertRectPose((RectTransform)effect.transform,
-                        ExpectedRectPose(RectShownPose, RectHiddenPose, 1.0876975f));
-                    // 根据“global”选择对应测试路径。
-                    if (global) Assert.That(ReadRectAmount(effect), Is.EqualTo(1f));
-                }
-                // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
-                finally { cancellation.Cancel(); }
-                // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
-                yield return WaitForTask(hiding);
-                // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
-                Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
-                // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                AssertRectPose((RectTransform)effect.transform, overshoot);
-
-                // 将“const float retryDuration”设为0.2f，建立当前测试条件。
-                const float retryDuration = 0.2f;
-                // 写入 Rect 动效的序列化测试配置。
-                SetRectEffectField(effect, "hideDuration", retryDuration);
-                // 创建“retryCancellation”，控制本次显隐的主动取消时机。
-                using var retryCancellation = new CancellationTokenSource();
-                // 保存“startedAt”的基准值“Time.unscaledTimeAsDouble”，供后续比较或恢复。
-                var startedAt = Time.unscaledTimeAsDouble;
-                // 启动并保存“retry”，随后检查等待、取消与完成结果。
-                var retry = CaptureException(ui.HideAsync(retryCancellation.Token));
-                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-                try
-                {
-                    // 确认“retry”的完成标志为假。
-                    Assert.IsFalse(retry.IsCompleted);
+                    // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
+                    var hiding = CaptureException(ui.HideAsync(cancellation.Token));
+                    // 声明跨分支使用的观测变量，保留后续创建或采样得到的结果。
+                    EffectSerializedRectTransform overshoot;
+                    // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                    try
+                    {
+                        // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
+                        SampleRectProgress(effect, 0.5f);
+                        // 将“overshoot”设为“EffectSerializedRectTransform.GetInstance((RectTransform)effect.transform)”，建立当前测试条件。
+                        overshoot = EffectSerializedRectTransform.GetInstance((RectTransform)effect.transform);
+                        // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                        AssertRectPose((RectTransform)effect.transform,
+                            ExpectedRectPose(RectShownPose, RectHiddenPose, 1.0876975f));
+                        // 根据“global”选择对应测试路径。
+                        if (global) Assert.That(ReadRectAmount(effect), Is.EqualTo(1f));
+                    }
+                    // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
+                    finally { cancellation.Cancel(); }
+                    // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
+                    yield return WaitForTask(hiding);
+                    // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
+                    Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
                     // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
                     AssertRectPose((RectTransform)effect.transform, overshoot);
-                    // 即使全局标准进度已等于隐藏终点，实际姿态仍需要完整的下一段过渡。
-                    SampleRectProgress(effect, 0.5f);
-                    // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                    AssertRectPose((RectTransform)effect.transform,
-                        ExpectedRectPose(overshoot, RectHiddenPose, 1.0876975f));
-                    // 确认“retry”的完成标志为假。
-                    Assert.IsFalse(retry.IsCompleted);
-                    // 等待“WaitForTask(retry)”，再检查操作完成后的状态。
-                    yield return WaitForTask(retry);
-                    // 确认“retry”的异步结果为空。
-                    Assert.IsNull(retry.Result);
-                    // 确认“Time.unscaledTimeAsDouble - startedAt”满足约束“Is.GreaterThanOrEqualTo(retryDuration - 0.00001)”。
-                    Assert.That(Time.unscaledTimeAsDouble - startedAt,
-                        Is.GreaterThanOrEqualTo(retryDuration - 0.00001), "重试必须按完整配置时长播放。");
-                    // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
-                    AssertRectPose((RectTransform)effect.transform, RectHiddenPose);
-                    // 确认“ReadRectAmount(effect)”符合1f。
-                    Assert.That(ReadRectAmount(effect), Is.EqualTo(1f));
-                    // 确认界面（ui）的界面状态等于隐藏终态。
-                    Assert.AreEqual(UIState.Hided, ui.State);
+
+                    // 将“const float retryDuration”设为0.2f，建立当前测试条件。
+                    const float retryDuration = 0.2f;
+                    // 写入 Rect 动效的序列化测试配置。
+                    SetRectEffectField(effect, "hideDuration", retryDuration);
+                    // 创建“retryCancellation”，控制本次显隐的主动取消时机。
+                    using (var retryCancellation = new CancellationTokenSource())
+                    {
+                        // 保存“startedAt”的基准值“UITransition.UnscaledFrameTime”，供后续比较或恢复。
+                        var startedAt = UITransition.UnscaledFrameTime;
+                        // 启动并保存“retry”，随后检查等待、取消与完成结果。
+                        var retry = CaptureException(ui.HideAsync(retryCancellation.Token));
+                        // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                        try
+                        {
+                            // 确认“retry”的完成标志为假。
+                            Assert.IsFalse(retry.IsCompleted);
+                            // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                            AssertRectPose((RectTransform)effect.transform, overshoot);
+                            // 即使全局标准进度已等于隐藏终点，实际姿态仍需要完整的下一段过渡。
+                            SampleRectProgress(effect, 0.5f);
+                            // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                            AssertRectPose((RectTransform)effect.transform,
+                                ExpectedRectPose(overshoot, RectHiddenPose, 1.0876975f));
+                            // 确认“retry”的完成标志为假。
+                            Assert.IsFalse(retry.IsCompleted);
+                            // 等待“WaitForTask(retry)”，再检查操作完成后的状态。
+                            yield return WaitForTask(retry);
+                            // 确认“retry”的异步结果为空。
+                            Assert.IsNull(retry.Result);
+                            // 确认“UITransition.UnscaledFrameTime - startedAt”满足约束“Is.GreaterThanOrEqualTo(retryDuration - 0.00001)”。
+                            Assert.That(UITransition.UnscaledFrameTime - startedAt,
+                                Is.GreaterThanOrEqualTo(retryDuration - 0.00001), "重试必须按完整配置时长播放。");
+                            // 验证 Rect 位置、旋转、缩放、大小和透明度均符合预期姿态。
+                            AssertRectPose((RectTransform)effect.transform, RectHiddenPose);
+                            // 确认“ReadRectAmount(effect)”符合1f。
+                            Assert.That(ReadRectAmount(effect), Is.EqualTo(1f));
+                            // 确认界面（ui）的界面状态等于隐藏终态。
+                            Assert.AreEqual(UIState.Hided, ui.State);
+                        }
+                        // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
+                        finally { retryCancellation.Cancel(); }
+                    }
                 }
-                // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
-                finally { retryCancellation.Cancel(); }
             }
         }
 

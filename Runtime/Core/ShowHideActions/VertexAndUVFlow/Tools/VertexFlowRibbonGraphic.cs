@@ -479,13 +479,13 @@ namespace JH
         private float GetLaneOffset(int laneIndex)
         {
             // 外侧通道位于正负半宽，内部通道按软边比例向内收缩。
-            return laneIndex switch
+            switch (laneIndex)
             {
-                0 => 1f,
-                1 => innerLaneRatio,
-                2 => -innerLaneRatio,
-                _ => -1f
-            };
+                case 0: return 1f;
+                case 1: return innerLaneRatio;
+                case 2: return -innerLaneRatio;
+                default: return -1f;
+            }
         }
 
         /// <summary>

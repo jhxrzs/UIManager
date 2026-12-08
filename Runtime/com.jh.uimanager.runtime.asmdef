@@ -3,7 +3,7 @@
   "rootNamespace": "JH",
   "references": [
     "UniTask",
-    "Unity.ugui",
+    "UnityEngine.UI",
     "Unity.TextMeshPro",
     "Unity.InputSystem"
   ],

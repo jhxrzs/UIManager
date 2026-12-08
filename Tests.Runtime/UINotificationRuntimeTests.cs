@@ -316,45 +316,47 @@ namespace JH.Test_UIManager
             // 创建界面（ui）并配置测试所需的层级或表现组件。
             var ui = CreateUI("ExplicitCancelNotify", CreateObject("ExplicitCancelNotifyRoot").transform);
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 初始化“observerCalls”为0，作为后续回调的观测基准。
-            var observerCalls = 0;
-            // 初始化“actionCalls”为0，作为后续回调的观测基准。
-            var actionCalls = 0;
-            // 为“ui.BeforeUIShowEvent”追加观测或重入回调，验证通知次数及执行顺序。
-            ui.BeforeUIShowEvent += () =>
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 取消本轮操作，验证旧任务停止提交成功状态。
-                cancellation.Cancel();
-                // 抛出预设异常，验证调用方的失败传播与收尾行为。
-                throw new InvalidOperationException("notification failed after explicit cancellation");
-            };
-            // 为“ui.BeforeUIShowEvent”追加观测或重入回调，验证通知次数及执行顺序。
-            ui.BeforeUIShowEvent += () => observerCalls++;
-            // 为“ui.ShowAsyncActions”追加观测或重入回调，验证通知次数及执行顺序。
-            ui.ShowAsyncActions += _ =>
-            {
-                // 更新“actionCalls”的计数，记录回调实际执行次数。
-                actionCalls++;
-                // 返回“UniTask.CompletedTask”，交给调用方继续配置或断言。
-                return UniTask.CompletedTask;
-            };
-            // 登记预期通知异常日志，避免将被验证的业务异常误判为测试失败。
-            ExpectNotificationError("InvalidOperationException: notification failed after explicit cancellation");
+                // 初始化“observerCalls”为0，作为后续回调的观测基准。
+                var observerCalls = 0;
+                // 初始化“actionCalls”为0，作为后续回调的观测基准。
+                var actionCalls = 0;
+                // 为“ui.BeforeUIShowEvent”追加观测或重入回调，验证通知次数及执行顺序。
+                ui.BeforeUIShowEvent += () =>
+                {
+                    // 取消本轮操作，验证旧任务停止提交成功状态。
+                    cancellation.Cancel();
+                    // 抛出预设异常，验证调用方的失败传播与收尾行为。
+                    throw new InvalidOperationException("notification failed after explicit cancellation");
+                };
+                // 为“ui.BeforeUIShowEvent”追加观测或重入回调，验证通知次数及执行顺序。
+                ui.BeforeUIShowEvent += () => observerCalls++;
+                // 为“ui.ShowAsyncActions”追加观测或重入回调，验证通知次数及执行顺序。
+                ui.ShowAsyncActions += _ =>
+                {
+                    // 更新“actionCalls”的计数，记录回调实际执行次数。
+                    actionCalls++;
+                    // 返回“UniTask.CompletedTask”，交给调用方继续配置或断言。
+                    return UniTask.CompletedTask;
+                };
+                // 登记预期通知异常日志，避免将被验证的业务异常误判为测试失败。
+                ExpectNotificationError("InvalidOperationException: notification failed after explicit cancellation");
 
-            // 启动并保存异步操作（operation），随后检查等待、取消与完成结果。
-            var operation = CaptureException(ui.ShowAsync(cancellation.Token));
-            // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
-            yield return WaitForTask(operation);
+                // 启动并保存异步操作（operation），随后检查等待、取消与完成结果。
+                var operation = CaptureException(ui.ShowAsync(cancellation.Token));
+                // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
+                yield return WaitForTask(operation);
 
-            // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
-            // 确认“observerCalls”等于1。
-            Assert.AreEqual(1, observerCalls);
-            // 确认“actionCalls”等于0。
-            Assert.AreEqual(0, actionCalls);
-            // 确认界面（ui）的界面状态不同于显示终态。
-            Assert.AreNotEqual(UIState.Showed, ui.State);
+                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
+                // 确认“observerCalls”等于1。
+                Assert.AreEqual(1, observerCalls);
+                // 确认“actionCalls”等于0。
+                Assert.AreEqual(0, actionCalls);
+                // 确认界面（ui）的界面状态不同于显示终态。
+                Assert.AreNotEqual(UIState.Showed, ui.State);
+            }
         }
 
         /// <summary>验证表现行为异常继续通过对应异步任务传播，不按通知异常处理。</summary>

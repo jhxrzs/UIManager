@@ -141,7 +141,7 @@ namespace JH
             try
             {
                 // 在首次等待前保存销毁令牌，避免UI销毁后再次访问Unity对象属性。
-                var cancellationToken = ui.destroyCancellationToken;
+                var cancellationToken = ui.LifetimeToken;
 
                 // 显示行为等待UIBase完整执行父链、互斥、动画和生命周期流程。
                 if (action == ShowHideAction.ToShow)

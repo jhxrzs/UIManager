@@ -155,21 +155,23 @@ namespace JH.Test_UIManager
                 // 创建动效组件（effect）并配置测试所需的层级或表现组件。
                 var effect = CreateRectEffect(out var ui);
                 // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-                using var cancellation = new CancellationTokenSource();
-                // 启动并保存异步操作（operation），随后检查等待、取消与完成结果。
-                var operation = CaptureException(ui.ShowAsync(cancellation.Token));
-                // 根据“cancelFirst”选择对应测试路径。
-                if (cancelFirst) cancellation.Cancel();
-                // 移除指定 Unity 对象，触发真实销毁回调并验证清理结果。
-                Object.DestroyImmediate(effect);
-                // 根据“!cancelFirst”选择对应测试路径。
-                if (!cancelFirst) cancellation.Cancel();
-                // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
-                yield return WaitForTask(operation);
-                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
-                // 确认界面（ui）的界面状态等于显示过渡态。
-                Assert.AreEqual(UIState.Showing, ui.State);
+                using (var cancellation = new CancellationTokenSource())
+                {
+                    // 启动并保存异步操作（operation），随后检查等待、取消与完成结果。
+                    var operation = CaptureException(ui.ShowAsync(cancellation.Token));
+                    // 根据“cancelFirst”选择对应测试路径。
+                    if (cancelFirst) cancellation.Cancel();
+                    // 移除指定 Unity 对象，触发真实销毁回调并验证清理结果。
+                    Object.DestroyImmediate(effect);
+                    // 根据“!cancelFirst”选择对应测试路径。
+                    if (!cancelFirst) cancellation.Cancel();
+                    // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
+                    yield return WaitForTask(operation);
+                    // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                    Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
+                    // 确认界面（ui）的界面状态等于显示过渡态。
+                    Assert.AreEqual(UIState.Showing, ui.State);
+                }
             }
         }
 
@@ -188,6 +190,29 @@ namespace JH.Test_UIManager
             yield return WaitForTask(operation);
             // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
             Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
+        }
+
+        [UnityTest]
+        public IEnumerator Panel_DestroyNeverActivatedComponent_ShouldCancelOnlyItsLifetime()
+        {
+            var host = new GameObject("NeverActivatedPanel");
+            host.SetActive(false);
+            try
+            {
+                var panel = host.AddComponent<UIBase>();
+                var lifetime = panel.LifetimeToken;
+                Assert.That(lifetime.IsCancellationRequested, Is.False);
+
+                Object.DestroyImmediate(panel);
+                yield return null;
+
+                Assert.That(lifetime.IsCancellationRequested, Is.True);
+                Assert.IsTrue(host);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
         }
 
         /// <summary>验证委托快照中尚未调用的动效被销毁后安全跳过。</summary>

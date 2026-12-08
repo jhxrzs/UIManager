@@ -25,7 +25,7 @@ namespace JH
             }
             /// <summary>创建同时携带底层等待器与请求来源的调度等待器。</summary>
             /// <returns>能够在调度队列内恢复生命周期的等待器。</returns>
-            public Awaiter GetAwaiter() => new(_task.GetAwaiter(), _request);
+            public Awaiter GetAwaiter() => new Awaiter(_task.GetAwaiter(), _request);
 
         }
     }

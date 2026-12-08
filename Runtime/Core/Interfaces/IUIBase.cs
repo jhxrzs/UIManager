@@ -17,6 +17,6 @@ namespace JH
         ///  参数： 原始状态，新状态
         ///  同步订阅者逐个执行；异常单独记录，不中断其余订阅者或显隐流程。
         /// </summary>
-        public event Action<UIState, UIState> OnStateChanged;
+        event Action<UIState, UIState> OnStateChanged;
     }
 }

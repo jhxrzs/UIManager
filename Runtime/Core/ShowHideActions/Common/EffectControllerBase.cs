@@ -14,6 +14,9 @@ namespace JH
     {
         /// <summary>组件销毁时取消的寿命令牌，提前缓存以避免销毁后访问原生属性。</summary>
         private CancellationToken _effectLifetimeToken;
+#if !UNITY_2022_2_OR_NEWER
+        private LegacyUIComponentLifetime _legacyLifetime;
+#endif
         /// <summary>组件是否已经进入销毁流程，用于拒绝旧委托快照。</summary>
         private bool _isDestroyed;
         /// <summary>是否已进入 Start，允许在派生类初始化后补同步显隐状态。</summary>
@@ -107,7 +110,12 @@ namespace JH
             // 提前建立 CanvasGroup，避免首帧进度回调才补组件。
             _ = CanvasGroup;
             // 提前缓存；销毁后不得再读取 MonoBehaviour 的原生属性。
+#if UNITY_2022_2_OR_NEWER
             _effectLifetimeToken = destroyCancellationToken;
+#else
+            _legacyLifetime = new LegacyUIComponentLifetime(this);
+            _effectLifetimeToken = _legacyLifetime.Token;
+#endif
             // 将异步显示纳入面板等待的动效行为集合。
             uiBase.ShowAsyncActions += ExecuteShowAsync;
             // 将异步隐藏纳入面板等待的动效行为集合。
@@ -210,23 +218,25 @@ namespace JH
             // 本次真实过渡接管表现，不再等待初始状态同步。
             CompleteInitialPresentation();
             // 包装整个虚方法，让派生控制器的准备与收尾也受同一寿命约束。
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(operationToken, _effectLifetimeToken);
-            // 仅将组件自身移除导致的取消视为该动效正常退出。
-            try
+            using (var linked = CancellationTokenSource.CreateLinkedTokenSource(operationToken, _effectLifetimeToken))
             {
-                // 使用联合令牌等待派生类的完整显示流程。
-                if (showing) await OnUIShowAsync(linked.Token);
-                // 隐藏方向同样覆盖派生类准备、动画与收尾。
-                else await OnUIHideAsync(linked.Token);
-            }
-            catch (OperationCanceledException) when (
-                _effectLifetimeToken.IsCancellationRequested && !operationToken.IsCancellationRequested)
-            {
-                // 单独移除动效只结束该行为，不补终点，也不取消仍存活的面板。
-            }
+                // 仅将组件自身移除导致的取消视为该动效正常退出。
+                try
+                {
+                    // 使用联合令牌等待派生类的完整显示流程。
+                    if (showing) await OnUIShowAsync(linked.Token);
+                    // 隐藏方向同样覆盖派生类准备、动画与收尾。
+                    else await OnUIHideAsync(linked.Token);
+                }
+                catch (OperationCanceledException) when (
+                    _effectLifetimeToken.IsCancellationRequested && !operationToken.IsCancellationRequested)
+                {
+                    // 单独移除动效只结束该行为，不补终点，也不取消仍存活的面板。
+                }
 
-            // 外部取消、操作替换和面板销毁始终保留 UI 操作的取消语义。
-            operationToken.ThrowIfCancellationRequested();
+                // 外部取消、操作替换和面板销毁始终保留 UI 操作的取消语义。
+                operationToken.ThrowIfCancellationRequested();
+            }
         }
 
         /// <summary>
@@ -292,6 +302,9 @@ namespace JH
                 // 即使尚未完成首次同步，也解除状态变化监听。
                 uiBase.OnStateChanged -= SynchronizeInitialPresentationAfterStateChange;
             }
+#if !UNITY_2022_2_OR_NEWER
+            _legacyLifetime?.Cancel();
+#endif
         }
 
         /// <summary>

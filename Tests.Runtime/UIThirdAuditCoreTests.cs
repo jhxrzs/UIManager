@@ -296,49 +296,51 @@ namespace JH.Test_UIManager
             // 创建两个同时显示且顺序固定的子分支，准备触发隐藏回调重入。
             CreateThirdAuditHideBranches(out var parent, out var first, out var later);
             // 创建本次隐藏请求的调用方取消源，并在结束时释放。
-            using var cancellation = new CancellationTokenSource();
-            // 从零开始记录后续子面板的隐藏次数。
-            var laterHides = 0;
-            // 记录取消之后父级异步隐藏行为是否被错误启动。
-            var parentAsyncHides = 0;
-            // 记录取消之后父级是否错误发送隐藏完成通知。
-            var parentAfterHides = 0;
-            // 记录后续子面板实际执行隐藏的次数。
-            later.HideActions += () => laterHides++;
-            // 追加立即完成的父级行为，用计数检查取消后是否仍启动它。
-            parent.HideAsyncActions += _ => { parentAsyncHides++; return UniTask.CompletedTask; };
-            // 记录父级隐藏完成通知，验证取消请求不会误报成功。
-            parent.AfterUIHidedEvent += () => parentAfterHides++;
-            // 在首个子面板的隐藏回调中停用祖先并取消请求。
-            first.HideActions += () =>
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 先停用祖先，模拟前序子面板隐藏引起的层级失活。
-                parent.gameObject.SetActive(false);
-                // 随后取消调用方请求，要求停止剩余子树和父级工作。
-                cancellation.Cancel();
-            };
+                // 从零开始记录后续子面板的隐藏次数。
+                var laterHides = 0;
+                // 记录取消之后父级异步隐藏行为是否被错误启动。
+                var parentAsyncHides = 0;
+                // 记录取消之后父级是否错误发送隐藏完成通知。
+                var parentAfterHides = 0;
+                // 记录后续子面板实际执行隐藏的次数。
+                later.HideActions += () => laterHides++;
+                // 追加立即完成的父级行为，用计数检查取消后是否仍启动它。
+                parent.HideAsyncActions += _ => { parentAsyncHides++; return UniTask.CompletedTask; };
+                // 记录父级隐藏完成通知，验证取消请求不会误报成功。
+                parent.AfterUIHidedEvent += () => parentAfterHides++;
+                // 在首个子面板的隐藏回调中停用祖先并取消请求。
+                first.HideActions += () =>
+                {
+                    // 先停用祖先，模拟前序子面板隐藏引起的层级失活。
+                    parent.gameObject.SetActive(false);
+                    // 随后取消调用方请求，要求停止剩余子树和父级工作。
+                    cancellation.Cancel();
+                };
 
-            // 带调用方令牌启动父级隐藏，并保存最终结果供取消断言使用。
-            var operation = CaptureException(parent.HideAsync(cancellation.Token));
-            // 等待被测异步请求结束，再检查异常、通知次数和最终状态。
-            yield return WaitForTask(operation);
+                // 带调用方令牌启动父级隐藏，并保存最终结果供取消断言使用。
+                var operation = CaptureException(parent.HideAsync(cancellation.Token));
+                // 等待被测异步请求结束，再检查异常、通知次数和最终状态。
+                yield return WaitForTask(operation);
 
-            // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
-            // 确认前序界面（first）的界面状态等于隐藏终态。
-            Assert.AreEqual(UIState.Hided, first.State);
-            // 确认后续界面（later）的界面状态等于显示终态。
-            Assert.AreEqual(UIState.Showed, later.State,
-                "Caller cancellation must stop later work even though the child remains in the snapshot.");
-            // 确认“laterHides”等于0。
-            Assert.AreEqual(0, laterHides);
-            // 确认“parentAsyncHides”等于0。
-            Assert.AreEqual(0, parentAsyncHides);
-            // 确认“parentAfterHides”等于0。
-            Assert.AreEqual(0, parentAfterHides);
-            // 确认父界面（parent）的界面状态不同于隐藏终态。
-            Assert.AreNotEqual(UIState.Hided, parent.State,
-                "A canceled parent hide must not report a successful completion state.");
+                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
+                // 确认前序界面（first）的界面状态等于隐藏终态。
+                Assert.AreEqual(UIState.Hided, first.State);
+                // 确认后续界面（later）的界面状态等于显示终态。
+                Assert.AreEqual(UIState.Showed, later.State,
+                    "Caller cancellation must stop later work even though the child remains in the snapshot.");
+                // 确认“laterHides”等于0。
+                Assert.AreEqual(0, laterHides);
+                // 确认“parentAsyncHides”等于0。
+                Assert.AreEqual(0, parentAsyncHides);
+                // 确认“parentAfterHides”等于0。
+                Assert.AreEqual(0, parentAfterHides);
+                // 确认父界面（parent）的界面状态不同于隐藏终态。
+                Assert.AreNotEqual(UIState.Hided, parent.State,
+                    "A canceled parent hide must not report a successful completion state.");
+            }
         }
 
         /// <summary>

@@ -13,17 +13,17 @@ namespace JH
         /// <summary>
         ///  按钮的显隐交互。
         /// </summary>
-        [SerializeField] private List<ButtonEntity> buttonInteraction = new();
+        [SerializeField] private List<ButtonEntity> buttonInteraction = new List<ButtonEntity>();
         
         /// <summary>
         ///  Toggle的显隐交互。
         /// </summary>
-        [SerializeField] private List<ToggleEntity> toggleInteraction = new();
+        [SerializeField] private List<ToggleEntity> toggleInteraction = new List<ToggleEntity>();
 
         /// <summary>
         ///  键盘按键的显隐交互。
         /// </summary>
-        [SerializeField] private List<KeyEntity> keyInteraction = new();
+        [SerializeField] private List<KeyEntity> keyInteraction = new List<KeyEntity>();
 
         // 保留实际绑定的实体，首次 Start 前替换配置时也能清理旧监听。
         /// <summary>
@@ -105,9 +105,9 @@ namespace JH
         {
             // BeforeRender 不推进按键的更新计数，不能再次消费本轮 wasPressedThisFrame。
             // 按输入更新类型筛选，保留同一渲染帧内合法的 Fixed 和 Manual 更新。
-            if (InputState.currentUpdateType is not (InputUpdateType.Dynamic or
-                // 仅处理会推进按键状态的输入更新类型。
-                InputUpdateType.Fixed or InputUpdateType.Manual)) return;
+            var updateType = InputState.currentUpdateType;
+            if (updateType != InputUpdateType.Dynamic && updateType != InputUpdateType.Fixed &&
+                updateType != InputUpdateType.Manual) return;
 
             // Unity对象已销毁或组件被开发者主动禁用时不再处理输入。
             if (!this || !enabled) return;
@@ -130,10 +130,11 @@ namespace JH
         /// <summary>
         ///  Unity销毁当前UI时解除控件监听及全局输入回调。
         /// </summary>
-        protected virtual void OnDestroy()
+        protected override void OnDestroy()
         {
             // 销毁时释放控件事件和静态输入事件的订阅。
             UnbindInteractions();
+            base.OnDestroy();
         }
 
         /// <summary>

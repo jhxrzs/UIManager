@@ -139,55 +139,57 @@ namespace JH.Test_UIManager
             // 创建显示中的组及成员，保留控制器、图形和材质供取消测试使用。
             var controller = CreateThirdAuditAsyncFlow(out var ui, out var image, out _, out var material);
             // 创建调用方取消源，并在用例结束时释放。
-            using var caller = new CancellationTokenSource();
-            // 记录是否已经执行销毁，防止标脏回调重入时重复移除。
-            var removed = false;
-            // 从零开始记录隐藏完成通知次数。
-            var after = 0;
-            // 记录隐藏完成通知，检查失败或取消时是否误报成功。
-            ui.AfterUIHidedEvent += () => after++;
-            // 准备在同一次标脏回调中移除控制器并取消调用方请求。
-            UnityAction removeAndCancel = () =>
+            using (var caller = new CancellationTokenSource())
             {
-                // 已经执行过销毁时跳过后续重入回调。
-                if (removed) return;
-                // 在实际销毁前设置标记，阻止销毁引起的嵌套回调重复执行。
-                removed = true;
-                // 在隐藏准备尚未返回时立即移除组控制器。
-                Object.DestroyImmediate(controller);
-                // 在控制器移除后主动取消请求，验证取消不会被内部清理吞掉。
-                caller.Cancel();
-            };
-            // 将销毁与取消组合操作挂入真实顶点标脏事件。
-            image.RegisterDirtyVerticesCallback(removeAndCancel);
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
-            {
-                // 使用调用方令牌启动隐藏，并捕获最终的取消结果。
-                var operation = CaptureException(ui.HideAsync(caller.Token));
-                // 等待被测异步请求结束，再检查异常、通知次数和最终状态。
-                yield return WaitForTask(operation);
-                // 确认“removed”为真。
-                Assert.IsTrue(removed);
-                // 确认控制器已经销毁，取消结果来自真实销毁路径。
-                Assert.IsFalse(controller);
-                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
-                // 确认“after”等于0。
-                Assert.AreEqual(0, after);
-                // 确认界面（ui）的界面状态等于隐藏过渡态。
-                Assert.AreEqual(UIState.Hiding, ui.State);
-                // 将面板置为显示状态，为隐藏或恢复验证建立起点。
-                ui.Show();
-                // 确认界面（ui）的界面状态等于显示终态。
-                Assert.AreEqual(UIState.Showed, ui.State, "Later requests must still be usable.");
-            }
-            finally
-            {
-                // 图形仍存活时解除销毁与取消回调。
-                if (image) image.UnregisterDirtyVerticesCallback(removeAndCancel);
-                // 释放本用例创建的运行时材质。
-                Object.DestroyImmediate(material);
+                // 记录是否已经执行销毁，防止标脏回调重入时重复移除。
+                var removed = false;
+                // 从零开始记录隐藏完成通知次数。
+                var after = 0;
+                // 记录隐藏完成通知，检查失败或取消时是否误报成功。
+                ui.AfterUIHidedEvent += () => after++;
+                // 准备在同一次标脏回调中移除控制器并取消调用方请求。
+                UnityAction removeAndCancel = () =>
+                {
+                    // 已经执行过销毁时跳过后续重入回调。
+                    if (removed) return;
+                    // 在实际销毁前设置标记，阻止销毁引起的嵌套回调重复执行。
+                    removed = true;
+                    // 在隐藏准备尚未返回时立即移除组控制器。
+                    Object.DestroyImmediate(controller);
+                    // 在控制器移除后主动取消请求，验证取消不会被内部清理吞掉。
+                    caller.Cancel();
+                };
+                // 将销毁与取消组合操作挂入真实顶点标脏事件。
+                image.RegisterDirtyVerticesCallback(removeAndCancel);
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
+                {
+                    // 使用调用方令牌启动隐藏，并捕获最终的取消结果。
+                    var operation = CaptureException(ui.HideAsync(caller.Token));
+                    // 等待被测异步请求结束，再检查异常、通知次数和最终状态。
+                    yield return WaitForTask(operation);
+                    // 确认“removed”为真。
+                    Assert.IsTrue(removed);
+                    // 确认控制器已经销毁，取消结果来自真实销毁路径。
+                    Assert.IsFalse(controller);
+                    // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                    Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
+                    // 确认“after”等于0。
+                    Assert.AreEqual(0, after);
+                    // 确认界面（ui）的界面状态等于隐藏过渡态。
+                    Assert.AreEqual(UIState.Hiding, ui.State);
+                    // 将面板置为显示状态，为隐藏或恢复验证建立起点。
+                    ui.Show();
+                    // 确认界面（ui）的界面状态等于显示终态。
+                    Assert.AreEqual(UIState.Showed, ui.State, "Later requests must still be usable.");
+                }
+                finally
+                {
+                    // 图形仍存活时解除销毁与取消回调。
+                    if (image) image.UnregisterDirtyVerticesCallback(removeAndCancel);
+                    // 释放本用例创建的运行时材质。
+                    Object.DestroyImmediate(material);
+                }
             }
         }
 

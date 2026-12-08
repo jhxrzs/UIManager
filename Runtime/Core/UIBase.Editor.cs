@@ -42,7 +42,7 @@ namespace JH
         public void TestShowAsync()
         {
             // 启动异步显示，并由对象销毁令牌负责生命周期取消。
-            _ = ShowAsync(destroyCancellationToken);
+            _ = ShowAsync(LifetimeToken);
         }
         /// <summary>通过编辑器菜单提交与对象销毁令牌关联的异步隐藏请求。</summary>
 #if ODIN_INSPECTOR
@@ -53,7 +53,7 @@ namespace JH
         public void TestHideAsync()
         {
             // 启动异步隐藏，并由对象销毁令牌负责生命周期取消。
-            _ = HideAsync(destroyCancellationToken);
+            _ = HideAsync(LifetimeToken);
         }
         /// <summary>通过编辑器入口按指定方向提交同步显隐请求。</summary>
         /// <param name="isShow">显示方向为真，隐藏方向为假。</param>
@@ -86,7 +86,7 @@ namespace JH
         public void TestSwitchAsync(bool isShow)
         {
             // 按指定方向启动异步显隐，并关联对象销毁令牌。
-            _ = isShow ? ShowAsync(destroyCancellationToken) : HideAsync(destroyCancellationToken);
+            _ = isShow ? ShowAsync(LifetimeToken) : HideAsync(LifetimeToken);
         }
 
         #endregion

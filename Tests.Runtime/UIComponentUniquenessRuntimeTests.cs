@@ -35,7 +35,7 @@ namespace JH.Test_UIManager
             // 初始化“rejectionMessage”为空引用，作为后续回调的观测基准。
             string rejectionMessage = null;
             // 准备仅捕获重复组件拒绝消息的日志回调，核对 Unity 的唯一性约束。
-            Application.LogCallback captureRejection = (message, _, _) =>
+            Application.LogCallback captureRejection = (message, stackTrace, logType) =>
             {
                 // 根据“message.StartsWith("Can't add '" + secondType.Name + "' to UniquePanel", StringComparison.Ordinal)”选择对应测试路径。
                 if (message.StartsWith("Can't add '" + secondType.Name + "' to UniquePanel", StringComparison.Ordinal))

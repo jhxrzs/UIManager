@@ -171,6 +171,9 @@ Shader "JH/UI/VertexAndUVFlow"
 
                 // xy保存Sprite纹理坐标，z保存当前Graphic独立的流动进度。
                 float4 uv : TEXCOORD0;
+#if UNITY_VERSION < 202020
+                float2 legacyFlowUV : TEXCOORD1;
+#endif
 
                 // 声明GPU Instancing需要的实例ID。
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -217,7 +220,11 @@ Shader "JH/UI/VertexAndUVFlow"
                 output.screenPosition = ComputeScreenPos(output.positionCS);
 
                 // 保留Sprite UV并把CPU写入的独立进度传递到当前Graphic的片元。
+#if UNITY_VERSION < 202020
+                output.uv = float3(input.uv.xy, input.legacyFlowUV.x);
+#else
                 output.uv = input.uv.xyz;
+#endif
 
                 // 将材质Tint与CanvasRenderer顶点颜色合并。
                 output.color = input.color * _Color;

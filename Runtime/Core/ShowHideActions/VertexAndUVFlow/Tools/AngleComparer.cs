@@ -92,7 +92,7 @@ namespace JH
                 if (angleComparison != 0) return angleComparison;
 
                 // 相同角度使用Unity实体编号稳定打破平局，List.Sort不会在帧间随机交换顺序。
-                return x.GetEntityId().CompareTo(y.GetEntityId());
+                return CompareObjectIds(x, y);
             }
 
             /// <summary>

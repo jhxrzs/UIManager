@@ -61,7 +61,7 @@ namespace JH.Test_UIManager
             // 为“targetUI.AfterUIShowedEvent”追加观测或重入回调，验证通知次数及执行顺序。
             targetUI.AfterUIShowedEvent += () => afterCount++;
             // 为“targetUI.OnStateChanged”追加观测或重入回调，验证通知次数及执行顺序。
-            targetUI.OnStateChanged += (_, _) => stateChangedCount++;
+            targetUI.OnStateChanged += (previousState, currentState) => stateChangedCount++;
 
             // 父链未就绪时请求显示目标UI。
             targetUI.Show();
@@ -1024,32 +1024,34 @@ namespace JH.Test_UIManager
             // 为“highUI.HideAsyncActions”追加观测或重入回调，验证通知次数及执行顺序。
             highUI.HideAsyncActions += WaitUntilCanceled;
             // 创建“cancellationTokenSource”，控制本次显隐的主动取消时机。
-            using var cancellationTokenSource = new CancellationTokenSource();
+            using (var cancellationTokenSource = new CancellationTokenSource())
+            {
 
-            // 启动隐藏并等待状态进入真实执行中的Hiding阶段。
-            Task<Exception> hideOperation = CaptureException(highUI.HideAsync(cancellationTokenSource.Token));
-            // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
-            yield return null;
-            // 确认“highUI”的界面状态等于隐藏过渡态。
-            Assert.AreEqual(UIState.Hiding, highUI.State, "取消前高优先级UI应处于有效Hiding阶段");
+                // 启动隐藏并等待状态进入真实执行中的Hiding阶段。
+                Task<Exception> hideOperation = CaptureException(highUI.HideAsync(cancellationTokenSource.Token));
+                // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
+                yield return null;
+                // 确认“highUI”的界面状态等于隐藏过渡态。
+                Assert.AreEqual(UIState.Hiding, highUI.State, "取消前高优先级UI应处于有效Hiding阶段");
 
-            // 取消本轮隐藏并完整观察任务收口，当前实现保留中断位置用于业务诊断。
-            cancellationTokenSource.Cancel();
-            // 等待“WaitForTask(hideOperation)”，再检查操作完成后的状态。
-            yield return WaitForTask(hideOperation);
-            // 确认隐藏操作（hideOperation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(hideOperation.Result, Is.InstanceOf<OperationCanceledException>(),
-                "调用方取消高UI隐藏应传播OperationCanceledException");
-            // 确认“highUI”的界面状态等于隐藏过渡态。
-            Assert.AreEqual(UIState.Hiding, highUI.State, "取消后的高UI应保留未完成隐藏的Hiding状态");
+                // 取消本轮隐藏并完整观察任务收口，当前实现保留中断位置用于业务诊断。
+                cancellationTokenSource.Cancel();
+                // 等待“WaitForTask(hideOperation)”，再检查操作完成后的状态。
+                yield return WaitForTask(hideOperation);
+                // 确认隐藏操作（hideOperation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(hideOperation.Result, Is.InstanceOf<OperationCanceledException>(),
+                    "调用方取消高UI隐藏应传播OperationCanceledException");
+                // 确认“highUI”的界面状态等于隐藏过渡态。
+                Assert.AreEqual(UIState.Hiding, highUI.State, "取消后的高UI应保留未完成隐藏的Hiding状态");
 
-            // 低UI的新请求应取得准入，并通过一次同步隐藏把高UI残留状态恢复为Hided。
-            lowUI.Show();
+                // 低UI的新请求应取得准入，并通过一次同步隐藏把高UI残留状态恢复为Hided。
+                lowUI.Show();
 
-            // 已结束的隐藏操作不再占权，恢复过程也不能留下两个同组可见UI。
-            Assert.AreEqual(UIState.Hided, highUI.State, "后续同组请求应完整收口取消后的高UI");
-            // 确认“lowUI”的界面状态等于显示终态。
-            Assert.AreEqual(UIState.Showed, lowUI.State, "取消的高UI隐藏不应永久阻塞低UI");
+                // 已结束的隐藏操作不再占权，恢复过程也不能留下两个同组可见UI。
+                Assert.AreEqual(UIState.Hided, highUI.State, "后续同组请求应完整收口取消后的高UI");
+                // 确认“lowUI”的界面状态等于显示终态。
+                Assert.AreEqual(UIState.Showed, lowUI.State, "取消的高UI隐藏不应永久阻塞低UI");
+            }
         }
 
         /// <summary>

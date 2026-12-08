@@ -70,18 +70,20 @@ namespace JH.Test_UIManager
         public IEnumerator WaitAll_AllCanceled_ShouldPropagateCancellationWithoutAggregation()
         {
             // 创建取消令牌源，用于控制内部任务或数值过渡的取消。
-            using var source = new CancellationTokenSource();
-            // 在创建被测任务前先取消令牌，验证预取消路径。
-            source.Cancel();
-            // 启动并观察内部异步操作，供后续断言其完成、异常或取消结果。
-            var operation = CaptureError(UIAsync.WaitAll(
-                UniTask.FromCanceled(source.Token), UniTask.FromCanceled(source.Token)));
-            // 等待“WaitFor(operation)”，再检查操作完成后的状态。
-            yield return WaitFor(operation);
-            // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
-            // 确认“((OperationCanceledException)operation.Result).CancellationToken”等于“source.Token”。
-            Assert.AreEqual(source.Token, ((OperationCanceledException)operation.Result).CancellationToken);
+            using (var source = new CancellationTokenSource())
+            {
+                // 在创建被测任务前先取消令牌，验证预取消路径。
+                source.Cancel();
+                // 启动并观察内部异步操作，供后续断言其完成、异常或取消结果。
+                var operation = CaptureError(UIAsync.WaitAll(
+                    UniTask.FromCanceled(source.Token), UniTask.FromCanceled(source.Token)));
+                // 等待“WaitFor(operation)”，再检查操作完成后的状态。
+                yield return WaitFor(operation);
+                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
+                // 确认“((OperationCanceledException)operation.Result).CancellationToken”等于“source.Token”。
+                Assert.AreEqual(source.Token, ((OperationCanceledException)operation.Result).CancellationToken);
+            }
         }
 
         /// <summary>验证预取消的零时长过渡不会写入目标值。</summary>
@@ -90,20 +92,22 @@ namespace JH.Test_UIManager
         public IEnumerator Transition_PreCanceledInstantDuration_ShouldNotWriteValue()
         {
             // 创建取消令牌源，用于控制内部任务或数值过渡的取消。
-            using var source = new CancellationTokenSource();
-            // 在创建被测任务前先取消令牌，验证预取消路径。
-            source.Cancel();
-            // 初始化“writes”为0，作为后续回调的观测基准。
-            var writes = 0;
-            // 启动并观察内部异步操作，供后续断言其完成、异常或取消结果。
-            var operation = CaptureError(UITransition.RunAsync(0, 1, _ => writes++, 0,
-                source.Token, Ease.Linear));
-            // 等待“WaitFor(operation)”，再检查操作完成后的状态。
-            yield return WaitFor(operation);
-            // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
-            // 确认“writes”等于0。
-            Assert.AreEqual(0, writes);
+            using (var source = new CancellationTokenSource())
+            {
+                // 在创建被测任务前先取消令牌，验证预取消路径。
+                source.Cancel();
+                // 初始化“writes”为0，作为后续回调的观测基准。
+                var writes = 0;
+                // 启动并观察内部异步操作，供后续断言其完成、异常或取消结果。
+                var operation = CaptureError(UITransition.RunAsync(0, 1, _ => writes++, 0,
+                    source.Token, Ease.Linear));
+                // 等待“WaitFor(operation)”，再检查操作完成后的状态。
+                yield return WaitFor(operation);
+                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
+                // 确认“writes”等于0。
+                Assert.AreEqual(0, writes);
+            }
         }
 
         /// <summary>验证暂停游戏时间后过渡仍使用非缩放时间完成。</summary>
@@ -157,30 +161,32 @@ namespace JH.Test_UIManager
         public IEnumerator Transition_CanceledFromSetter_ShouldNotWriteTerminalValue()
         {
             // 创建取消令牌源，用于控制内部任务或数值过渡的取消。
-            using var source = new CancellationTokenSource();
-            // 初始化“writes”为0，作为后续回调的观测基准。
-            var writes = 0;
-            // 保存“value”的基准值-1f，供后续比较或恢复。
-            var value = -1f;
-            // 启动并观察内部异步操作，供后续断言其完成、异常或取消结果。
-            var operation = CaptureError(UITransition.RunAsync(0, 1, next =>
+            using (var source = new CancellationTokenSource())
             {
-                // 将“value”设为“next”，建立当前测试条件。
-                value = next;
-                // 更新“writes”的计数，记录回调实际执行次数。
-                writes++;
-                // 在首次属性写入时取消过渡，验证之后不再补写终值。
-                source.Cancel();
-            }, 1f, source.Token, Ease.Linear));
+                // 初始化“writes”为0，作为后续回调的观测基准。
+                var writes = 0;
+                // 保存“value”的基准值-1f，供后续比较或恢复。
+                var value = -1f;
+                // 启动并观察内部异步操作，供后续断言其完成、异常或取消结果。
+                var operation = CaptureError(UITransition.RunAsync(0, 1, next =>
+                {
+                    // 将“value”设为“next”，建立当前测试条件。
+                    value = next;
+                    // 更新“writes”的计数，记录回调实际执行次数。
+                    writes++;
+                    // 在首次属性写入时取消过渡，验证之后不再补写终值。
+                    source.Cancel();
+                }, 1f, source.Token, Ease.Linear));
 
-            // 等待“WaitFor(operation)”，再检查操作完成后的状态。
-            yield return WaitFor(operation);
-            // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
-            // 确认“writes”等于1。
-            Assert.AreEqual(1, writes);
-            // 确认“value”等于0f。
-            Assert.AreEqual(0f, value);
+                // 等待“WaitFor(operation)”，再检查操作完成后的状态。
+                yield return WaitFor(operation);
+                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
+                // 确认“writes”等于1。
+                Assert.AreEqual(1, writes);
+                // 确认“value”等于0f。
+                Assert.AreEqual(0f, value);
+            }
         }
 
         /// <summary>验证全部缓动曲线的采样结果有限且起止值正确。</summary>

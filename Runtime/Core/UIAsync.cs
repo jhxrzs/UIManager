@@ -40,7 +40,7 @@ namespace JH
                 // 成功任务没有需要传播的异常。
                 if (exception == null) continue;
                 // 首次遇到失败或取消时分配异常列表。
-                exceptions ??= new List<Exception>();
+                if (exceptions == null) exceptions = new List<Exception>();
                 // 保存当前任务报告的原始异常。
                 exceptions.Add(exception);
                 // 记录是否存在取消以外的真实执行失败。

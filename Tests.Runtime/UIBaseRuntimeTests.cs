@@ -27,7 +27,7 @@ namespace JH.Test_UIManager
         /// <summary>
         ///  当前用例创建的全部GameObject，供测试结束时统一清理。
         /// </summary>
-        private readonly List<GameObject> _createdObjects = new();
+        private readonly List<GameObject> _createdObjects = new List<GameObject>();
 
         /// <summary>
         ///  每个测试结束后销毁临时层级，避免对象进入后续用例的兄弟关系查询。
@@ -164,7 +164,7 @@ namespace JH.Test_UIManager
             // 为“showUI.AfterUIShowedEvent”追加观测或重入回调，验证通知次数及执行顺序。
             showUI.AfterUIShowedEvent += () => showAfterCount++;
             // 为“showUI.OnStateChanged”追加观测或重入回调，验证通知次数及执行顺序。
-            showUI.OnStateChanged += (_, _) => showStateChangedCount++;
+            showUI.OnStateChanged += (previousState, currentState) => showStateChangedCount++;
             // 为“showUI.ShowAsyncActions”追加观测或重入回调，验证通知次数及执行顺序。
             showUI.ShowAsyncActions += _ =>
             {
@@ -179,7 +179,7 @@ namespace JH.Test_UIManager
             // 为“hideUI.AfterUIHidedEvent”追加观测或重入回调，验证通知次数及执行顺序。
             hideUI.AfterUIHidedEvent += () => hideAfterCount++;
             // 为“hideUI.OnStateChanged”追加观测或重入回调，验证通知次数及执行顺序。
-            hideUI.OnStateChanged += (_, _) => hideStateChangedCount++;
+            hideUI.OnStateChanged += (previousState, currentState) => hideStateChangedCount++;
             // 为“hideUI.HideAsyncActions”追加观测或重入回调，验证通知次数及执行顺序。
             hideUI.HideAsyncActions += _ =>
             {
@@ -190,49 +190,51 @@ namespace JH.Test_UIManager
             };
 
             // 两个令牌都在调用API之前取消，验证入口处的取消检查。
-            using var showTokenSource = new CancellationTokenSource();
+            using (var showTokenSource = new CancellationTokenSource())
             // 创建“hideTokenSource”，控制本次显隐的主动取消时机。
-            using var hideTokenSource = new CancellationTokenSource();
-            // 取消本轮操作，验证旧任务停止提交成功状态。
-            showTokenSource.Cancel();
-            // 取消本轮操作，验证旧任务停止提交成功状态。
-            hideTokenSource.Cancel();
+            using (var hideTokenSource = new CancellationTokenSource())
+            {
+                // 取消本轮操作，验证旧任务停止提交成功状态。
+                showTokenSource.Cancel();
+                // 取消本轮操作，验证旧任务停止提交成功状态。
+                hideTokenSource.Cancel();
 
-            // 同时观察显示和隐藏结果，避免依赖同步完成细节。
-            Task<Exception> showOperation = CaptureException(showUI.ShowAsync(showTokenSource.Token));
-            // 启动并保存隐藏操作（hideOperation），随后检查等待、取消与完成结果。
-            Task<Exception> hideOperation = CaptureException(hideUI.HideAsync(hideTokenSource.Token));
-            // 等待“WaitForTask(Task.WhenAll(showOperation, hideOperation))”，再检查操作完成后的状态。
-            yield return WaitForTask(Task.WhenAll(showOperation, hideOperation));
+                // 同时观察显示和隐藏结果，避免依赖同步完成细节。
+                Task<Exception> showOperation = CaptureException(showUI.ShowAsync(showTokenSource.Token));
+                // 启动并保存隐藏操作（hideOperation），随后检查等待、取消与完成结果。
+                Task<Exception> hideOperation = CaptureException(hideUI.HideAsync(hideTokenSource.Token));
+                // 等待“WaitForTask(Task.WhenAll(showOperation, hideOperation))”，再检查操作完成后的状态。
+                yield return WaitForTask(Task.WhenAll(showOperation, hideOperation));
 
-            // 两个API都必须通过标准取消异常结束。
-            Assert.That(showOperation.Result, Is.InstanceOf<OperationCanceledException>(),
-                "预取消显示应传播OperationCanceledException");
-            // 确认隐藏操作（hideOperation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(hideOperation.Result, Is.InstanceOf<OperationCanceledException>(),
-                "预取消隐藏应传播OperationCanceledException");
+                // 两个API都必须通过标准取消异常结束。
+                Assert.That(showOperation.Result, Is.InstanceOf<OperationCanceledException>(),
+                    "预取消显示应传播OperationCanceledException");
+                // 确认隐藏操作（hideOperation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(hideOperation.Result, Is.InstanceOf<OperationCanceledException>(),
+                    "预取消隐藏应传播OperationCanceledException");
 
-            // 显示对象必须维持调用前状态，且没有任何生命周期副作用。
-            Assert.AreEqual(UIState.Hided, showUI.State, "预取消显示不应改变原始状态");
-            // 确认“showBeforeCount”等于0。
-            Assert.AreEqual(0, showBeforeCount, "预取消显示不应触发Before事件");
-            // 确认“showAfterCount”等于0。
-            Assert.AreEqual(0, showAfterCount, "预取消显示不应触发After事件");
-            // 确认“showActionCount”等于0。
-            Assert.AreEqual(0, showActionCount, "预取消显示不应启动用户处理器");
-            // 确认“showStateChangedCount”等于0。
-            Assert.AreEqual(0, showStateChangedCount, "预取消显示不应触发状态变化");
+                // 显示对象必须维持调用前状态，且没有任何生命周期副作用。
+                Assert.AreEqual(UIState.Hided, showUI.State, "预取消显示不应改变原始状态");
+                // 确认“showBeforeCount”等于0。
+                Assert.AreEqual(0, showBeforeCount, "预取消显示不应触发Before事件");
+                // 确认“showAfterCount”等于0。
+                Assert.AreEqual(0, showAfterCount, "预取消显示不应触发After事件");
+                // 确认“showActionCount”等于0。
+                Assert.AreEqual(0, showActionCount, "预取消显示不应启动用户处理器");
+                // 确认“showStateChangedCount”等于0。
+                Assert.AreEqual(0, showStateChangedCount, "预取消显示不应触发状态变化");
 
-            // 隐藏对象也必须维持调用前状态，且没有任何生命周期副作用。
-            Assert.AreEqual(UIState.Showed, hideUI.State, "预取消隐藏不应改变原始状态");
-            // 确认“hideBeforeCount”等于0。
-            Assert.AreEqual(0, hideBeforeCount, "预取消隐藏不应触发Before事件");
-            // 确认“hideAfterCount”等于0。
-            Assert.AreEqual(0, hideAfterCount, "预取消隐藏不应触发After事件");
-            // 确认“hideActionCount”等于0。
-            Assert.AreEqual(0, hideActionCount, "预取消隐藏不应启动用户处理器");
-            // 确认“hideStateChangedCount”等于0。
-            Assert.AreEqual(0, hideStateChangedCount, "预取消隐藏不应触发状态变化");
+                // 隐藏对象也必须维持调用前状态，且没有任何生命周期副作用。
+                Assert.AreEqual(UIState.Showed, hideUI.State, "预取消隐藏不应改变原始状态");
+                // 确认“hideBeforeCount”等于0。
+                Assert.AreEqual(0, hideBeforeCount, "预取消隐藏不应触发Before事件");
+                // 确认“hideAfterCount”等于0。
+                Assert.AreEqual(0, hideAfterCount, "预取消隐藏不应触发After事件");
+                // 确认“hideActionCount”等于0。
+                Assert.AreEqual(0, hideActionCount, "预取消隐藏不应启动用户处理器");
+                // 确认“hideStateChangedCount”等于0。
+                Assert.AreEqual(0, hideStateChangedCount, "预取消隐藏不应触发状态变化");
+            }
         }
 
         /// <summary>
@@ -265,36 +267,38 @@ namespace JH.Test_UIManager
             ui.AfterUIShowedEvent += () => afterShowCount++;
 
             // 启动显示后等待一帧，确保处理器已经进入组合任务。
-            using var tokenSource = new CancellationTokenSource();
-            // 启动并保存显示操作（showOperation），随后检查等待、取消与完成结果。
-            Task<Exception> showOperation = CaptureException(ui.ShowAsync(tokenSource.Token));
-            // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
-            yield return null;
+            using (var tokenSource = new CancellationTokenSource())
+            {
+                // 启动并保存显示操作（showOperation），随后检查等待、取消与完成结果。
+                Task<Exception> showOperation = CaptureException(ui.ShowAsync(tokenSource.Token));
+                // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
+                yield return null;
 
-            // 取消操作，但暂时不允许不合作的处理器完成。
-            tokenSource.Cancel();
-            // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
-            yield return null;
-            // 保存“completedBeforeHandlerReleased”的基准值显示操作（showOperation）的完成标志，供后续比较或恢复。
-            var completedBeforeHandlerReleased = showOperation.IsCompleted;
+                // 取消操作，但暂时不允许不合作的处理器完成。
+                tokenSource.Cancel();
+                // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
+                yield return null;
+                // 保存“completedBeforeHandlerReleased”的基准值显示操作（showOperation）的完成标志，供后续比较或恢复。
+                var completedBeforeHandlerReleased = showOperation.IsCompleted;
 
-            // 无论中间断言结果如何都先释放处理器，避免给全局调度器留下永久等待项。
-            releaseHandler = true;
-            // 等待“WaitForTask(showOperation)”，再检查操作完成后的状态。
-            yield return WaitForTask(showOperation);
+                // 无论中间断言结果如何都先释放处理器，避免给全局调度器留下永久等待项。
+                releaseHandler = true;
+                // 等待“WaitForTask(showOperation)”，再检查操作完成后的状态。
+                yield return WaitForTask(showOperation);
 
-            // WhenAll只组合任务，不能因为外部令牌取消就提前结束等待。
-            Assert.IsTrue(handlerStarted, "显示处理器应在取消前启动");
-            // 确认“completedBeforeHandlerReleased”为假。
-            Assert.IsFalse(completedBeforeHandlerReleased, "处理器未结束时组合任务不得提前完成");
+                // WhenAll只组合任务，不能因为外部令牌取消就提前结束等待。
+                Assert.IsTrue(handlerStarted, "显示处理器应在取消前启动");
+                // 确认“completedBeforeHandlerReleased”为假。
+                Assert.IsFalse(completedBeforeHandlerReleased, "处理器未结束时组合任务不得提前完成");
 
-            // 处理器结束后，UI生命周期检查令牌并阻止完成状态和After事件。
-            Assert.That(showOperation.Result, Is.InstanceOf<OperationCanceledException>(),
-                "忽略令牌的处理器结束后仍应传播操作取消");
-            // 确认“afterShowCount”等于0。
-            Assert.AreEqual(0, afterShowCount, "已取消显示不得触发After事件");
-            // 确认界面（ui）的界面状态不同于显示终态。
-            Assert.AreNotEqual(UIState.Showed, ui.State, "已取消显示不得提交Showed状态");
+                // 处理器结束后，UI生命周期检查令牌并阻止完成状态和After事件。
+                Assert.That(showOperation.Result, Is.InstanceOf<OperationCanceledException>(),
+                    "忽略令牌的处理器结束后仍应传播操作取消");
+                // 确认“afterShowCount”等于0。
+                Assert.AreEqual(0, afterShowCount, "已取消显示不得触发After事件");
+                // 确认界面（ui）的界面状态不同于显示终态。
+                Assert.AreNotEqual(UIState.Showed, ui.State, "已取消显示不得提交Showed状态");
+            }
         }
 
         /// <summary>
@@ -316,33 +320,35 @@ namespace JH.Test_UIManager
             var childAfterCount = 0;
 
             // 父UI使用独立令牌取消，子UI调用方令牌保持None。
-            using var parentActionTokenSource = new CancellationTokenSource();
-            // 为“parentUI.ShowAsyncActions”追加观测或重入回调，验证通知次数及执行顺序。
-            parentUI.ShowAsyncActions += _ => WaitUntilCanceled(parentActionTokenSource.Token);
-            // 为“childUI.ShowAsyncActions”追加观测或重入回调，验证通知次数及执行顺序。
-            childUI.ShowAsyncActions += _ => UniTask.CompletedTask;
-            // 为“parentUI.AfterUIShowedEvent”追加观测或重入回调，验证通知次数及执行顺序。
-            parentUI.AfterUIShowedEvent += () => parentAfterCount++;
-            // 为“childUI.AfterUIShowedEvent”追加观测或重入回调，验证通知次数及执行顺序。
-            childUI.AfterUIShowedEvent += () => childAfterCount++;
+            using (var parentActionTokenSource = new CancellationTokenSource())
+            {
+                // 为“parentUI.ShowAsyncActions”追加观测或重入回调，验证通知次数及执行顺序。
+                parentUI.ShowAsyncActions += _ => WaitUntilCanceled(parentActionTokenSource.Token);
+                // 为“childUI.ShowAsyncActions”追加观测或重入回调，验证通知次数及执行顺序。
+                childUI.ShowAsyncActions += _ => UniTask.CompletedTask;
+                // 为“parentUI.AfterUIShowedEvent”追加观测或重入回调，验证通知次数及执行顺序。
+                parentUI.AfterUIShowedEvent += () => parentAfterCount++;
+                // 为“childUI.AfterUIShowedEvent”追加观测或重入回调，验证通知次数及执行顺序。
+                childUI.AfterUIShowedEvent += () => childAfterCount++;
 
-            // 启动子UI会递归启动直接父UI的异步显示。
-            Task<Exception> childOperation = CaptureException(childUI.ShowAsync(CancellationToken.None));
-            // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
-            yield return null;
+                // 启动子UI会递归启动直接父UI的异步显示。
+                Task<Exception> childOperation = CaptureException(childUI.ShowAsync(CancellationToken.None));
+                // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
+                yield return null;
 
-            // 仅取消父UI内部处理器，验证取消不能被父UI公开入口吞掉。
-            parentActionTokenSource.Cancel();
-            // 等待“WaitForTask(childOperation)”，再检查操作完成后的状态。
-            yield return WaitForTask(childOperation);
+                // 仅取消父UI内部处理器，验证取消不能被父UI公开入口吞掉。
+                parentActionTokenSource.Cancel();
+                // 等待“WaitForTask(childOperation)”，再检查操作完成后的状态。
+                yield return WaitForTask(childOperation);
 
-            // 内部取消必须使整条组合链失败，任何层级都不能提交After。
-            Assert.That(childOperation.Result, Is.InstanceOf<OperationCanceledException>(),
-                "父UI内部取消必须传播到子UI调用方");
-            // 确认“parentAfterCount”等于0。
-            Assert.AreEqual(0, parentAfterCount, "取消后的父UI不得触发After事件");
-            // 确认“childAfterCount”等于0。
-            Assert.AreEqual(0, childAfterCount, "父UI取消后的子UI不得触发After事件");
+                // 内部取消必须使整条组合链失败，任何层级都不能提交After。
+                Assert.That(childOperation.Result, Is.InstanceOf<OperationCanceledException>(),
+                    "父UI内部取消必须传播到子UI调用方");
+                // 确认“parentAfterCount”等于0。
+                Assert.AreEqual(0, parentAfterCount, "取消后的父UI不得触发After事件");
+                // 确认“childAfterCount”等于0。
+                Assert.AreEqual(0, childAfterCount, "父UI取消后的子UI不得触发After事件");
+            }
         }
 
         /// <summary>
@@ -1148,39 +1154,41 @@ namespace JH.Test_UIManager
             markedChild.AfterUIShowedEvent += () => childAfterCount++;
 
             // 启动父显示并等待子处理器挂起后取消调用方令牌。
-            using var tokenSource = new CancellationTokenSource();
-            // 启动并保存显示操作（showOperation），随后检查等待、取消与完成结果。
-            Task<Exception> showOperation = CaptureException(parentUI.ShowAsync(tokenSource.Token));
-            // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
-            yield return null;
-            // 取消本轮操作，验证旧任务停止提交成功状态。
-            tokenSource.Cancel();
-            // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
-            yield return null;
+            using (var tokenSource = new CancellationTokenSource())
+            {
+                // 启动并保存显示操作（showOperation），随后检查等待、取消与完成结果。
+                Task<Exception> showOperation = CaptureException(parentUI.ShowAsync(tokenSource.Token));
+                // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
+                yield return null;
+                // 取消本轮操作，验证旧任务停止提交成功状态。
+                tokenSource.Cancel();
+                // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
+                yield return null;
 
-            // 先记录取消后的完成状态，再释放忽略令牌的处理器，避免留下永久等待项。
-            var completedBeforeChildReleased = showOperation.IsCompleted;
-            // 将“releaseChild”设为true，建立当前测试条件。
-            releaseChild = true;
-            // 等待“WaitForTask(showOperation)”，再检查操作完成后的状态。
-            yield return WaitForTask(showOperation);
+                // 先记录取消后的完成状态，再释放忽略令牌的处理器，避免留下永久等待项。
+                var completedBeforeChildReleased = showOperation.IsCompleted;
+                // 将“releaseChild”设为true，建立当前测试条件。
+                releaseChild = true;
+                // 等待“WaitForTask(showOperation)”，再检查操作完成后的状态。
+                yield return WaitForTask(showOperation);
 
-            // 父操作应等待已启动子行为收口，随后以标准取消异常结束。
-            Assert.IsTrue(childStarted, "标记子UI异步行为应在取消前启动");
-            // 确认“completedBeforeChildReleased”为假。
-            Assert.IsFalse(completedBeforeChildReleased, "子行为未结束时父操作不得提前完成");
-            // 确认显示操作（showOperation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(showOperation.Result, Is.InstanceOf<OperationCanceledException>(),
-                "父级联显示取消后应传播OperationCanceledException");
+                // 父操作应等待已启动子行为收口，随后以标准取消异常结束。
+                Assert.IsTrue(childStarted, "标记子UI异步行为应在取消前启动");
+                // 确认“completedBeforeChildReleased”为假。
+                Assert.IsFalse(completedBeforeChildReleased, "子行为未结束时父操作不得提前完成");
+                // 确认显示操作（showOperation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(showOperation.Result, Is.InstanceOf<OperationCanceledException>(),
+                    "父级联显示取消后应传播OperationCanceledException");
 
-            // 已取消的父子操作均不得提交Showed或触发After事件。
-            Assert.AreNotEqual(UIState.Showed, parentUI.State, "取消后的父UI不得提交Showed");
-            // 确认“markedChild”的界面状态不同于显示终态。
-            Assert.AreNotEqual(UIState.Showed, markedChild.State, "取消后的标记子UI不得提交Showed");
-            // 确认“parentAfterCount”等于0。
-            Assert.AreEqual(0, parentAfterCount, "取消后的父UI不得触发After事件");
-            // 确认“childAfterCount”等于0。
-            Assert.AreEqual(0, childAfterCount, "取消后的标记子UI不得触发After事件");
+                // 已取消的父子操作均不得提交Showed或触发After事件。
+                Assert.AreNotEqual(UIState.Showed, parentUI.State, "取消后的父UI不得提交Showed");
+                // 确认“markedChild”的界面状态不同于显示终态。
+                Assert.AreNotEqual(UIState.Showed, markedChild.State, "取消后的标记子UI不得提交Showed");
+                // 确认“parentAfterCount”等于0。
+                Assert.AreEqual(0, parentAfterCount, "取消后的父UI不得触发After事件");
+                // 确认“childAfterCount”等于0。
+                Assert.AreEqual(0, childAfterCount, "取消后的标记子UI不得触发After事件");
+            }
         }
 
         /// <summary>
@@ -1309,64 +1317,66 @@ namespace JH.Test_UIManager
             markedChild.ShowActions += () => replacementChildShowCount++;
 
             // 子UI通过公开API发起普通显示，并在等待父UI期间取消调用方令牌。
-            using var tokenSource = new CancellationTokenSource();
-            // 启动并保存“oldChildOperation”，随后检查等待、取消与完成结果。
-            Task<Exception> oldChildOperation = CaptureException(markedChild.ShowAsync(tokenSource.Token));
-            // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
-            yield return null;
-            // 保存“oldParentStartedBeforeCancellation”的基准值“oldParentActionStarted”，供后续比较或恢复。
-            var oldParentStartedBeforeCancellation = oldParentActionStarted;
-            // 保存“oldChildStateBeforeCancellation”的基准值“markedChild”的界面状态，供后续比较或恢复。
-            var oldChildStateBeforeCancellation = markedChild.State;
-            // 取消本轮操作，验证旧任务停止提交成功状态。
-            tokenSource.Cancel();
-
-            // 取消已同步到链接令牌后，父同步显示必须能立即接管子UI；finally保证旧门闩总会释放。
-            var updatedParentState = parentUI.State;
-            // 保存“updatedChildState”的基准值“markedChild”的界面状态，供后续比较或恢复。
-            var updatedChildState = markedChild.State;
-            // 保存“updatedChildShowCount”的基准值“replacementChildShowCount”，供后续比较或恢复。
-            var updatedChildShowCount = replacementChildShowCount;
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
+            using (var tokenSource = new CancellationTokenSource())
             {
-                // 提交“parentUI”的显示请求，触发实际生命周期。
-                parentUI.Show();
-                // 将“updatedParentState”设为“parentUI”的界面状态，建立当前测试条件。
-                updatedParentState = parentUI.State;
-                // 将“updatedChildState”设为“markedChild”的界面状态，建立当前测试条件。
-                updatedChildState = markedChild.State;
-                // 将“updatedChildShowCount”设为“replacementChildShowCount”，建立当前测试条件。
-                updatedChildShowCount = replacementChildShowCount;
+                // 启动并保存“oldChildOperation”，随后检查等待、取消与完成结果。
+                Task<Exception> oldChildOperation = CaptureException(markedChild.ShowAsync(tokenSource.Token));
+                // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
+                yield return null;
+                // 保存“oldParentStartedBeforeCancellation”的基准值“oldParentActionStarted”，供后续比较或恢复。
+                var oldParentStartedBeforeCancellation = oldParentActionStarted;
+                // 保存“oldChildStateBeforeCancellation”的基准值“markedChild”的界面状态，供后续比较或恢复。
+                var oldChildStateBeforeCancellation = markedChild.State;
+                // 取消本轮操作，验证旧任务停止提交成功状态。
+                tokenSource.Cancel();
+
+                // 取消已同步到链接令牌后，父同步显示必须能立即接管子UI；finally保证旧门闩总会释放。
+                var updatedParentState = parentUI.State;
+                // 保存“updatedChildState”的基准值“markedChild”的界面状态，供后续比较或恢复。
+                var updatedChildState = markedChild.State;
+                // 保存“updatedChildShowCount”的基准值“replacementChildShowCount”，供后续比较或恢复。
+                var updatedChildShowCount = replacementChildShowCount;
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
+                {
+                    // 提交“parentUI”的显示请求，触发实际生命周期。
+                    parentUI.Show();
+                    // 将“updatedParentState”设为“parentUI”的界面状态，建立当前测试条件。
+                    updatedParentState = parentUI.State;
+                    // 将“updatedChildState”设为“markedChild”的界面状态，建立当前测试条件。
+                    updatedChildState = markedChild.State;
+                    // 将“updatedChildShowCount”设为“replacementChildShowCount”，建立当前测试条件。
+                    updatedChildShowCount = replacementChildShowCount;
+                }
+                finally
+                {
+                    // 旧异步处理器忽略取消令牌，必须显式允许其完成才能安全收口。
+                    releaseOldParentAction = true;
+                }
+
+                // 等待旧显式子显示传播标准取消异常，再检查新状态没有被旧操作覆盖。
+                yield return WaitForTask(oldChildOperation);
+
+                // 取消前必须已经构造出仍在执行的普通显示请求。
+                Assert.IsTrue(oldParentStartedBeforeCancellation, "显式子显示应在取消前启动父UI异步行为");
+                // 确认“oldChildStateBeforeCancellation”等于显示过渡态。
+                Assert.AreEqual(UIState.Showing, oldChildStateBeforeCancellation, "取消前显式子UI应处于Showing");
+
+                // 已取消的普通显示不再具有优先级，父级联应重新执行子UI同步显示行为。
+                Assert.AreEqual(UIState.Showed, updatedParentState, "后续父UI应完成同步显示");
+                // 确认“updatedChildState”等于显示终态。
+                Assert.AreEqual(UIState.Showed, updatedChildState, "父级联应接管已取消子UI残留的Showing状态");
+                // 确认“updatedChildShowCount”等于1。
+                Assert.AreEqual(1, updatedChildShowCount, "父级联接管时应执行一次子UI同步显示行为");
+
+                // 旧操作以取消结束，但不得覆盖更新请求已经提交的父子Showed状态。
+                Assert.That(oldChildOperation.Result, Is.InstanceOf<OperationCanceledException>(),
+                    "被父级联取代的旧显式子显示应传播OperationCanceledException");
+                // 确认“parentUI”的界面状态等于显示终态。
+                Assert.AreEqual(UIState.Showed, parentUI.State, "旧显式操作收口后不得覆盖新父UI状态");
+                // 确认“markedChild”的界面状态等于显示终态。
+                Assert.AreEqual(UIState.Showed, markedChild.State, "旧显式操作收口后不得覆盖新子UI状态");
             }
-            finally
-            {
-                // 旧异步处理器忽略取消令牌，必须显式允许其完成才能安全收口。
-                releaseOldParentAction = true;
-            }
-
-            // 等待旧显式子显示传播标准取消异常，再检查新状态没有被旧操作覆盖。
-            yield return WaitForTask(oldChildOperation);
-
-            // 取消前必须已经构造出仍在执行的普通显示请求。
-            Assert.IsTrue(oldParentStartedBeforeCancellation, "显式子显示应在取消前启动父UI异步行为");
-            // 确认“oldChildStateBeforeCancellation”等于显示过渡态。
-            Assert.AreEqual(UIState.Showing, oldChildStateBeforeCancellation, "取消前显式子UI应处于Showing");
-
-            // 已取消的普通显示不再具有优先级，父级联应重新执行子UI同步显示行为。
-            Assert.AreEqual(UIState.Showed, updatedParentState, "后续父UI应完成同步显示");
-            // 确认“updatedChildState”等于显示终态。
-            Assert.AreEqual(UIState.Showed, updatedChildState, "父级联应接管已取消子UI残留的Showing状态");
-            // 确认“updatedChildShowCount”等于1。
-            Assert.AreEqual(1, updatedChildShowCount, "父级联接管时应执行一次子UI同步显示行为");
-
-            // 旧操作以取消结束，但不得覆盖更新请求已经提交的父子Showed状态。
-            Assert.That(oldChildOperation.Result, Is.InstanceOf<OperationCanceledException>(),
-                "被父级联取代的旧显式子显示应传播OperationCanceledException");
-            // 确认“parentUI”的界面状态等于显示终态。
-            Assert.AreEqual(UIState.Showed, parentUI.State, "旧显式操作收口后不得覆盖新父UI状态");
-            // 确认“markedChild”的界面状态等于显示终态。
-            Assert.AreEqual(UIState.Showed, markedChild.State, "旧显式操作收口后不得覆盖新子UI状态");
         }
 
         /// <summary>

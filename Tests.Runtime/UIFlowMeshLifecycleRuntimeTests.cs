@@ -15,7 +15,7 @@ namespace JH.Test_UIManager
     public partial class UIFlowMeshLifecycleRuntimeTests
     {
         /// <summary>由当前测试拥有并负责销毁的 Unity 对象集合。</summary>
-        private readonly List<Object> ownedObjects = new();
+        private readonly List<Object> ownedObjects = new List<Object>();
         /// <summary>访问 TMP 全局设置实例的反射字段缓存。</summary>
         private static readonly FieldInfo TMPSettingsInstance = typeof(TMP_Settings)
             .GetField("s_Instance", BindingFlags.Static | BindingFlags.NonPublic);
@@ -178,14 +178,10 @@ namespace JH.Test_UIManager
             TMPSettingsInstance.SetValue(null, settings);
             // 将TMP 设置替换标记（replacedTMPSettings）设为true，建立当前测试条件。
             replacedTMPSettings = true;
-            // 清空“TMP_Settings.fontFeatures”，防止上一步数据影响后续观察。
-            TMP_Settings.fontFeatures.Clear();
-            // 沿继承链写入测试所需的非公开字段，避免扩大生产代码接口。
-            SetField(settings, "m_linebreakingRules", new TMP_Settings.LineBreakingTable
-            {
-                leadingCharacters = new HashSet<uint>(),
-                followingCharacters = new HashSet<uint>()
-            });
+            // 由各版本的 TMP 使用相同的空规则资产生成自己的换行规则表。
+            var emptyRules = Own(new TextAsset(string.Empty));
+            SetField(settings, "m_leadingCharacters", emptyRules);
+            SetField(settings, "m_followingCharacters", emptyRules);
 
             // 静态内存字形只负责生成可观察的几何，不依赖OS字体、FontEngine或TMP的SDF资源。
             var font = Own(ScriptableObject.CreateInstance<TMP_FontAsset>());
@@ -220,8 +216,7 @@ namespace JH.Test_UIManager
                 font.characterTable.Add(new TMP_Character(character, font, glyph));
             // 刷新内存字体的字符与字形索引，使真实 TMP 管线能够生成测试网格。
             font.ReadFontAssetDefinition();
-            // 将“TMP_Settings.defaultFontAsset”设为“font”，建立当前测试条件。
-            TMP_Settings.defaultFontAsset = font;
+            SetField(settings, "m_defaultFontAsset", font);
 
             // 添加并保存文字组件（text），供后续生命周期与效果检查使用。
             var text = CreateGraphicObject("FlowText").AddComponent<TextMeshProUGUI>();
@@ -313,8 +308,8 @@ namespace JH.Test_UIManager
         /// <returns>Image 当前顶点与颜色的网格快照。</returns>
         private static MeshSnapshot CaptureImage(Image image)
         {
-            // 保存实际网格（mesh）的基准值“image.canvasRenderer.GetMesh()”，供后续比较或恢复。
-            var mesh = image.canvasRenderer.GetMesh();
+            // 保存实际网格（mesh）的基准值“UIFlowMeshProbe.Capture(image)”，供后续比较或恢复。
+            var mesh = UIFlowMeshProbe.Capture(image);
             // 确认实际网格（mesh）存在。
             Assert.NotNull(mesh, "前置条件：CanvasRenderer已收到Image网格。");
             // 返回“new MeshSnapshot(mesh.vertices, mesh.colors32)”，交给调用方继续配置或断言。

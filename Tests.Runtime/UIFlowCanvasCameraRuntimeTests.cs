@@ -13,11 +13,11 @@ namespace JH.Test_UIManager
     public class UIFlowCanvasCameraRuntimeTests
     {
         /// <summary>本用例创建并需要销毁的场景根对象。</summary>
-        private readonly List<GameObject> roots = new();
+        private readonly List<GameObject> roots = new List<GameObject>();
         /// <summary>本用例拥有的临时材质，结束时统一释放。</summary>
-        private readonly List<Material> materials = new();
+        private readonly List<Material> materials = new List<Material>();
         /// <summary>测试前带 MainCamera 标签的物体，结束时恢复它们的标签。</summary>
-        private readonly List<GameObject> previousMainCameras = new();
+        private readonly List<GameObject> previousMainCameras = new List<GameObject>();
         /// <summary>访问流动控制器受保护进度的反射属性缓存。</summary>
         private static readonly PropertyInfo ProgressProperty = typeof(EffectControllerBase)
             .GetProperty("EffectAmount", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -307,8 +307,8 @@ namespace JH.Test_UIManager
             ProgressProperty.SetValue(group, progress);
             // 执行真实 Canvas 网格重建，检查实际顶点表现而非仅依赖进度值。
             image.Rebuild(CanvasUpdate.PreRender);
-            // 保存实际网格（mesh）的基准值“image.canvasRenderer.GetMesh()”，供后续比较或恢复。
-            var mesh = image.canvasRenderer.GetMesh();
+            // 保存实际网格（mesh）的基准值“UIFlowMeshProbe.Capture(image)”，供后续比较或恢复。
+            var mesh = UIFlowMeshProbe.Capture(image);
             // 确认实际网格（mesh）存在。
             Assert.NotNull(mesh);
             // 确认“mesh.vertexCount”满足约束“Is.GreaterThan(0)”。

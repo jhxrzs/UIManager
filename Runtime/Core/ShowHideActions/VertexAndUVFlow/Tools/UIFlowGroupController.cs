@@ -165,12 +165,12 @@ namespace JH
         /// <summary>
         ///  当前层级中归本Controller直接负责的全部流动网格组件缓存。
         /// </summary>
-        private readonly List<UIFlowMeshEffect> flowMeshEffects = new();
+        private readonly List<UIFlowMeshEffect> flowMeshEffects = new List<UIFlowMeshEffect>();
 
         /// <summary>
         ///  每帧复用的排序列表，避免动画进度变化时产生临时集合。
         /// </summary>
-        private readonly List<UIFlowMeshEffect> sortedFlowMeshEffects = new();
+        private readonly List<UIFlowMeshEffect> sortedFlowMeshEffects = new List<UIFlowMeshEffect>();
 
         // Graphic标脏回调可以同步创建或启用成员；先记录请求，避免重入改写正在遍历的列表。
         /// <summary>是否正在消费成员快照，重入请求需等待本轮结束。</summary>
@@ -243,20 +243,24 @@ namespace JH
             sortedFlowMeshEffects.AddRange(flowMeshEffects);
 
             // 根据当前Inspector模式创建只读比较器。
-            IComparer<UIFlowMeshEffect> comparer = sortMode switch
-            {
-                SortMode.Angle => new AngleComparer(
-                    endScreenPoint,
-                    screenOriginVector,
-                    uiCamera),
-                _ => new DistanceComparer(endScreenPoint, uiCamera, transform as RectTransform)
-            };
+            var comparer = sortMode == SortMode.Angle
+                ? (IComparer<UIFlowMeshEffect>)new AngleComparer(endScreenPoint, screenOriginVector, uiCamera)
+                : new DistanceComparer(endScreenPoint, uiCamera, transform as RectTransform);
 
             // List.Sort原地排序，不创建LINQ迭代器和结果集合。
             sortedFlowMeshEffects.Sort(comparer);
 
             // 返回Controller独占复用列表，调用方必须在下一次排序前完成读取。
             return sortedFlowMeshEffects;
+        }
+
+        private static int CompareObjectIds(UnityEngine.Object left, UnityEngine.Object right)
+        {
+#if UNITY_6000_4_OR_NEWER
+            return left.GetEntityId().CompareTo(right.GetEntityId());
+#else
+            return left.GetInstanceID().CompareTo(right.GetInstanceID());
+#endif
         }
 
         /// <summary>
@@ -334,7 +338,22 @@ namespace JH
             if (!flowMeshEffect) return false;
 
             // 最近父级原则保证嵌套面板只由自己的Controller管理，不被外层重复驱动。
-            return flowMeshEffect.GetComponentInParent<UIFlowGroupController>(true) == this;
+            return FindNearest(flowMeshEffect) == this;
+        }
+
+        internal static UIFlowGroupController FindNearest(Component component)
+        {
+#if UNITY_2020_3_OR_NEWER
+            return component.GetComponentInParent<UIFlowGroupController>(true);
+#else
+            // 旧版的单项查找跳过失活父节点，逐级检查可保留嵌套组的边界。
+            for (var node = component.transform; node; node = node.parent)
+            {
+                if (node.TryGetComponent<UIFlowGroupController>(out var owner)) return owner;
+            }
+
+            return null;
+#endif
         }
 
         /// <summary>
@@ -912,8 +931,7 @@ namespace JH
                     if (graphic is VertexFlowRibbonGraphic) continue;
 
                     // 查找离Graphic最近的控制器，建立嵌套面板的唯一管理边界。
-                    var ownerController =
-                        graphic.GetComponentInParent<UIFlowGroupController>(true);
+                    var ownerController = FindNearest(graphic);
 
                     // 子面板存在独立控制器时由子面板负责，父控制器不能重复添加组件。
                     if (ownerController != this) continue;

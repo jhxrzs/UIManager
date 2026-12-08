@@ -23,7 +23,7 @@ namespace JH.Test_UIManager
         /// <summary>
         ///  本用例创建并负责释放的运行时材质。
         /// </summary>
-        private readonly List<Material> materials = new();
+        private readonly List<Material> materials = new List<Material>();
 
         /// <summary>
         ///  为当前测试创建独立的屏幕覆盖画布。
@@ -550,7 +550,7 @@ namespace JH.Test_UIManager
             // 确认实际父节点已经变为独立容器。
             Assert.AreSame(ungrouped, image.transform.parent);
             // 包括失活祖先在内都不应再找到流动组控制器。
-            Assert.IsNull(image.GetComponentInParent<UIFlowGroupController>(true));
+            Assert.IsNull(UIFlowGroupController.FindNearest(image));
             // 脱离组时恢复独立可见网格，但此步骤没有替换或重置材质的契约。
             // 此处仅检查几何恢复，后续再检查组件移除时的材质清理责任。
             Assert.That(effect.EffectAmount, Is.Zero);
@@ -808,7 +808,7 @@ namespace JH.Test_UIManager
             // 触发 Graphic 的真实预渲染重建，观察最终输出网格。
             image.Rebuild(CanvasUpdate.PreRender);
             // 取得 CanvasRenderer 当前持有的实际网格。
-            var mesh = image.canvasRenderer.GetMesh();
+            var mesh = UIFlowMeshProbe.Capture(image);
             // 确认渲染器已生成有效网格。
             Assert.NotNull(mesh);
             // 完全可见的标准 Image 应恢复原始四顶点，避免残留细分形变。

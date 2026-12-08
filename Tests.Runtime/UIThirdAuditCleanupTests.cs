@@ -25,11 +25,11 @@ namespace JH.Test_UIManager
         /// <summary>
         ///  本用例创建并负责释放的运行时材质。
         /// </summary>
-        private readonly List<Material> materials = new();
+        private readonly List<Material> materials = new List<Material>();
         /// <summary>
         ///  测试结束前需要执行的事件解绑操作，避免清理资源时再次触发测试回调。
         /// </summary>
-        private readonly List<Action> removeCallbacks = new();
+        private readonly List<Action> removeCallbacks = new List<Action>();
 
 
         /// <summary>
@@ -147,7 +147,7 @@ namespace JH.Test_UIManager
                 // 在任何恢复断言失败前记录所有成员的实际网格，避免仅凭进度推断可见性。
                 member.Image.Rebuild(CanvasUpdate.PreRender);
                 // 读取重建后的渲染网格，检查真实顶点透明度。
-                var mesh = member.Image.canvasRenderer.GetMesh();
+                var mesh = UIFlowMeshProbe.Capture(member.Image);
                 // 将最小透明度的初值设为字节上界，便于逐顶点取最小值。
                 var minimumAlpha = 255;
                 // 将最大透明度的初值设为字节下界，便于逐顶点取最大值。
@@ -597,7 +597,7 @@ namespace JH.Test_UIManager
             // 重建成员的实际渲染网格，避免仅凭进度判断可见性。
             member.Image.Rebuild(CanvasUpdate.PreRender);
             // 获取重建后提交给渲染器的网格。
-            var mesh = member.Image.canvasRenderer.GetMesh();
+            var mesh = UIFlowMeshProbe.Capture(member.Image);
             // 确认可见成员确实生成了网格。
             Assert.IsNotNull(mesh);
             // 确认可见成员保留完整矩形的四个顶点。
@@ -618,7 +618,7 @@ namespace JH.Test_UIManager
             // 重建成员的实际渲染网格，检查隐藏表现是否应用到顶点。
             member.Image.Rebuild(CanvasUpdate.PreRender);
             // 获取重建后提交给渲染器的网格。
-            var mesh = member.Image.canvasRenderer.GetMesh();
+            var mesh = UIFlowMeshProbe.Capture(member.Image);
             // 确认隐藏成员仍有可检查的渲染网格。
             Assert.IsNotNull(mesh);
             // 确认网格包含顶点，避免空网格使透明度检查误通过。

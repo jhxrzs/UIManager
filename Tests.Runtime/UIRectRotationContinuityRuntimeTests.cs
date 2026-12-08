@@ -94,63 +94,67 @@ namespace JH.Test_UIManager
                 // 写入 Rect 动效的序列化测试配置。
                 SetRectEffectField(effect, "hideAngleEase", curve);
                 // 创建“initialCancellation”，控制本次显隐的主动取消时机。
-                using var initialCancellation = new CancellationTokenSource();
-                // 启动并保存“initial”，随后检查等待、取消与完成结果。
-                var initial = CaptureException(ui.HideAsync(initialCancellation.Token));
-                // 保存播放进度（progress）的基准值“curve == Ease.InBack ? 0.25f : 0.7f”，供后续比较或恢复。
-                var progress = curve == Ease.InBack ? 0.25f : 0.7f;
-                // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                SampleRectProgress(effect, progress);
-                // 保存“overshotAngle”的基准值“Mathf.LerpUnclamped(shownAngle, hiddenAngle, UIEasing.Evaluate(curve, progress))”，供后续比较或恢复。
-                var overshotAngle = Mathf.LerpUnclamped(shownAngle, hiddenAngle, UIEasing.Evaluate(curve, progress));
-                // 验证动效保留的有符号旋转角度和圈数符合预期。
-                AssertRotationAngle(effect, overshotAngle);
-                // 根据“retryHide”选择对应测试路径。
-                if (retryHide)
+                using (var initialCancellation = new CancellationTokenSource())
                 {
-                    // 取消本轮操作，验证旧任务停止提交成功状态。
-                    initialCancellation.Cancel();
-                    // 等待“WaitForTask(initial)”，再检查操作完成后的状态。
-                    yield return WaitForTask(initial);
-                    // 确认“initial”的异步结果保留取消语义，不被报告为成功。
-                    Assert.That(initial.Result, Is.InstanceOf<OperationCanceledException>());
-                    // 写入 Rect 动效的序列化测试配置。
-                    SetRectEffectField(effect, "hideEase", Ease.Linear);
-                }
-                // 创建“continuationCancellation”，控制本次显隐的主动取消时机。
-                using var continuationCancellation = new CancellationTokenSource();
-                // 启动并保存“continuation”，随后检查等待、取消与完成结果。
-                var continuation = CaptureException(retryHide
-                    ? ui.HideAsync(continuationCancellation.Token) : ui.ShowAsync(continuationCancellation.Token));
-                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-                try
-                {
-                    AssertRotationAngle(effect, overshotAngle); // 新过渡首帧必须保留实际朝向。
-                    // 等待“WaitForTask(initial)”，再检查操作完成后的状态。
-                    yield return WaitForTask(initial);
-                    // 确认“initial”的异步结果保留取消语义，不被报告为成功。
-                    Assert.That(initial.Result, Is.InstanceOf<OperationCanceledException>());
+                    // 启动并保存“initial”，随后检查等待、取消与完成结果。
+                    var initial = CaptureException(ui.HideAsync(initialCancellation.Token));
+                    // 保存播放进度（progress）的基准值“curve == Ease.InBack ? 0.25f : 0.7f”，供后续比较或恢复。
+                    var progress = curve == Ease.InBack ? 0.25f : 0.7f;
                     // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                    SampleRectProgress(effect, 0.5f);
+                    SampleRectProgress(effect, progress);
+                    // 保存“overshotAngle”的基准值“Mathf.LerpUnclamped(shownAngle, hiddenAngle, UIEasing.Evaluate(curve, progress))”，供后续比较或恢复。
+                    var overshotAngle = Mathf.LerpUnclamped(shownAngle, hiddenAngle, UIEasing.Evaluate(curve, progress));
                     // 验证动效保留的有符号旋转角度和圈数符合预期。
-                    AssertRotationAngle(effect, Mathf.LerpUnclamped(
-                        overshotAngle, retryHide ? hiddenAngle : shownAngle, 0.5f));
-                    // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                    SampleRectProgress(effect, 1f);
-                    // 验证动效保留的有符号旋转角度和圈数符合预期。
-                    AssertRotationAngle(effect, retryHide ? hiddenAngle : shownAngle);
+                    AssertRotationAngle(effect, overshotAngle);
+                    // 根据“retryHide”选择对应测试路径。
+                    if (retryHide)
+                    {
+                        // 取消本轮操作，验证旧任务停止提交成功状态。
+                        initialCancellation.Cancel();
+                        // 等待“WaitForTask(initial)”，再检查操作完成后的状态。
+                        yield return WaitForTask(initial);
+                        // 确认“initial”的异步结果保留取消语义，不被报告为成功。
+                        Assert.That(initial.Result, Is.InstanceOf<OperationCanceledException>());
+                        // 写入 Rect 动效的序列化测试配置。
+                        SetRectEffectField(effect, "hideEase", Ease.Linear);
+                    }
+                    // 创建“continuationCancellation”，控制本次显隐的主动取消时机。
+                    using (var continuationCancellation = new CancellationTokenSource())
+                    {
+                        // 启动并保存“continuation”，随后检查等待、取消与完成结果。
+                        var continuation = CaptureException(retryHide
+                            ? ui.HideAsync(continuationCancellation.Token) : ui.ShowAsync(continuationCancellation.Token));
+                        // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                        try
+                        {
+                            AssertRotationAngle(effect, overshotAngle); // 新过渡首帧必须保留实际朝向。
+                            // 等待“WaitForTask(initial)”，再检查操作完成后的状态。
+                            yield return WaitForTask(initial);
+                            // 确认“initial”的异步结果保留取消语义，不被报告为成功。
+                            Assert.That(initial.Result, Is.InstanceOf<OperationCanceledException>());
+                            // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
+                            SampleRectProgress(effect, 0.5f);
+                            // 验证动效保留的有符号旋转角度和圈数符合预期。
+                            AssertRotationAngle(effect, Mathf.LerpUnclamped(
+                                overshotAngle, retryHide ? hiddenAngle : shownAngle, 0.5f));
+                            // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
+                            SampleRectProgress(effect, 1f);
+                            // 验证动效保留的有符号旋转角度和圈数符合预期。
+                            AssertRotationAngle(effect, retryHide ? hiddenAngle : shownAngle);
+                        }
+                        finally
+                        {
+                            // 取消本轮操作，验证旧任务停止提交成功状态。
+                            initialCancellation.Cancel();
+                            // 取消本轮操作，验证旧任务停止提交成功状态。
+                            continuationCancellation.Cancel();
+                        }
+                        // 等待“WaitForTask(continuation)”，再检查操作完成后的状态。
+                        yield return WaitForTask(continuation);
+                        // 确认“continuation”的异步结果保留取消语义，不被报告为成功。
+                        Assert.That(continuation.Result, Is.InstanceOf<OperationCanceledException>());
+                    }
                 }
-                finally
-                {
-                    // 取消本轮操作，验证旧任务停止提交成功状态。
-                    initialCancellation.Cancel();
-                    // 取消本轮操作，验证旧任务停止提交成功状态。
-                    continuationCancellation.Cancel();
-                }
-                // 等待“WaitForTask(continuation)”，再检查操作完成后的状态。
-                yield return WaitForTask(continuation);
-                // 确认“continuation”的异步结果保留取消语义，不被报告为成功。
-                Assert.That(continuation.Result, Is.InstanceOf<OperationCanceledException>());
             }
         }
 
@@ -167,24 +171,26 @@ namespace JH.Test_UIManager
             // 验证动效保留的有符号旋转角度和圈数符合预期。
             AssertRotationAngle(effect, 540f);
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 启动并保存显示分支或操作（showing），随后检查等待、取消与完成结果。
-            var showing = CaptureException(ui.ShowAsync(cancellation.Token));
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
-                yield return WaitForTask(hiding);
-                // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
-                Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
-                // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                SampleRectProgress(effect, 0.5f);
-                AssertRotationAngle(effect, 270f); // 保留配置的 540 到 0 度路径，不使用归一化后的 180 到 0 度。
+                // 启动并保存显示分支或操作（showing），随后检查等待、取消与完成结果。
+                var showing = CaptureException(ui.ShowAsync(cancellation.Token));
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
+                {
+                    // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
+                    yield return WaitForTask(hiding);
+                    // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
+                    Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
+                    // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
+                    SampleRectProgress(effect, 0.5f);
+                    AssertRotationAngle(effect, 270f); // 保留配置的 540 到 0 度路径，不使用归一化后的 180 到 0 度。
+                }
+                // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
+                finally { cancellation.Cancel(); }
+                // 等待“WaitForTask(showing)”，再检查操作完成后的状态。
+                yield return WaitForTask(showing);
             }
-            // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
-            finally { cancellation.Cancel(); }
-            // 等待“WaitForTask(showing)”，再检查操作完成后的状态。
-            yield return WaitForTask(showing);
         }
 
         /// <summary>验证多圈旋转到稳定端点后再次播放不会被 Unity 角度归一化改变路径。</summary>
@@ -197,20 +203,22 @@ namespace JH.Test_UIManager
             // 提交界面（ui）的隐藏请求，检查子树联动与终态。
             ui.Hide();
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 启动并保存显示分支或操作（showing），随后检查等待、取消与完成结果。
-            var showing = CaptureException(ui.ShowAsync(cancellation.Token));
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                SampleRectProgress(effect, 0.25f);
-                AssertRotationAngle(effect, 540f); // 即使两端外观相同，也必须保留配置的两圈旋转。
+                // 启动并保存显示分支或操作（showing），随后检查等待、取消与完成结果。
+                var showing = CaptureException(ui.ShowAsync(cancellation.Token));
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
+                {
+                    // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
+                    SampleRectProgress(effect, 0.25f);
+                    AssertRotationAngle(effect, 540f); // 即使两端外观相同，也必须保留配置的两圈旋转。
+                }
+                // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
+                finally { cancellation.Cancel(); }
+                // 等待“WaitForTask(showing)”，再检查操作完成后的状态。
+                yield return WaitForTask(showing);
             }
-            // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
-            finally { cancellation.Cancel(); }
-            // 等待“WaitForTask(showing)”，再检查操作完成后的状态。
-            yield return WaitForTask(showing);
         }
 
         /// <summary>验证外部修改旋转后，新过渡以实际姿态为起点。</summary>
@@ -223,23 +231,25 @@ namespace JH.Test_UIManager
             // 将“effect.transform.localRotation”设为“Quaternion.Euler(0f, 0f, 70f)”，建立当前测试条件。
             effect.transform.localRotation = Quaternion.Euler(0f, 0f, 70f);
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
-            var hiding = CaptureException(ui.HideAsync(cancellation.Token));
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 验证动效保留的有符号旋转角度和圈数符合预期。
-                AssertRotationAngle(effect, 70f);
-                // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                SampleRectProgress(effect, 0.5f);
-                // 验证动效保留的有符号旋转角度和圈数符合预期。
-                AssertRotationAngle(effect, 80f);
+                // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
+                var hiding = CaptureException(ui.HideAsync(cancellation.Token));
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
+                {
+                    // 验证动效保留的有符号旋转角度和圈数符合预期。
+                    AssertRotationAngle(effect, 70f);
+                    // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
+                    SampleRectProgress(effect, 0.5f);
+                    // 验证动效保留的有符号旋转角度和圈数符合预期。
+                    AssertRotationAngle(effect, 80f);
+                }
+                // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
+                finally { cancellation.Cancel(); }
+                // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
+                yield return WaitForTask(hiding);
             }
-            // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
-            finally { cancellation.Cancel(); }
-            // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
-            yield return WaitForTask(hiding);
         }
 
         /// <summary>验证普通旋转目标继续按配置数值插值，不自动切换为最短路径。</summary>
@@ -250,20 +260,22 @@ namespace JH.Test_UIManager
             // 创建动效组件（effect）并配置测试所需的层级或表现组件。
             var effect = CreateRotationEffect(350f, 10f, out var ui);
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
-            var hiding = CaptureException(ui.HideAsync(cancellation.Token));
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
-                SampleRectProgress(effect, 0.5f);
-                AssertRotationAngle(effect, 180f); // 配置的 350 到 10 度路径仍应旋转负 340 度。
+                // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
+                var hiding = CaptureException(ui.HideAsync(cancellation.Token));
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
+                {
+                    // 按指定动画进度采样 Rect 姿态，用于比较缓动曲线。
+                    SampleRectProgress(effect, 0.5f);
+                    AssertRotationAngle(effect, 180f); // 配置的 350 到 10 度路径仍应旋转负 340 度。
+                }
+                // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
+                finally { cancellation.Cancel(); }
+                // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
+                yield return WaitForTask(hiding);
             }
-            // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
-            finally { cancellation.Cancel(); }
-            // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
-            yield return WaitForTask(hiding);
         }
     }
 }

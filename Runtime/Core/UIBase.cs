@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using UnityEngine;
+#if UNITY_2021_1_OR_NEWER
 using UnityEngine.Pool;
+#endif
 
 namespace JH
 {
@@ -15,6 +17,33 @@ namespace JH
     [DisallowMultipleComponent]
     public partial class UIBase : MonoBehaviour, IShowUI, IHideUI, IShowUIAsync, IHideUIAsync
     {
+#if UNITY_2022_2_OR_NEWER
+        internal CancellationToken LifetimeToken => destroyCancellationToken;
+#else
+        private LegacyUIComponentLifetime _legacyLifetime;
+
+        internal CancellationToken LifetimeToken
+        {
+            get
+            {
+                if (_legacyLifetime == null)
+                {
+                    if (!this) return new CancellationToken(canceled: true);
+                    _legacyLifetime = new LegacyUIComponentLifetime(this);
+                }
+
+                return _legacyLifetime.Token;
+            }
+        }
+#endif
+
+        /// <summary>派生类销毁时须调用基类，以便旧版 Unity 取消正在进行的显隐。</summary>
+        protected virtual void OnDestroy()
+        {
+#if !UNITY_2022_2_OR_NEWER
+            _legacyLifetime?.Cancel();
+#endif
+        }
 
         /// <summary>
         ///  UI互斥组。
@@ -341,7 +370,7 @@ namespace JH
                 // 请求出队时再次跳过已销毁目标。
                 if (!this) return;
                 // 直接进入本次生命周期，避免再次入队打乱后续请求的顺序。
-                if (State is UIState.Showed or UIState.Showing) ExecuteHide();
+                if (State == UIState.Showed || State == UIState.Showing) ExecuteHide();
                 // 当前状态尚未显示时切换为显示。
                 else ExecuteShow();
             });
@@ -354,7 +383,7 @@ namespace JH
         {
             // 按实际出队状态选择显隐方向，并返回该请求的异步结果。
             return UIOperationDispatcher.RunAsync(this, null, () =>
-                State is UIState.Showed or UIState.Showing
+                (State == UIState.Showed || State == UIState.Showing)
                     ? ExecuteHideAsync(cancellationToken)
                     : ExecuteShowAsync(cancellationToken), cancellationToken);
         }
@@ -785,52 +814,54 @@ namespace JH
         private void HideNotCheckState(UIHideContext hideContext = null)
         {
             // 在取消旧操作的回调前保留子树资格；递归调用共用上下文，由最外层释放。
-            using var ownedHideContext = hideContext == null ? UIHideContext.Capture(this) : null;
-            // 递归隐藏沿用来源上下文，独立隐藏使用刚创建的上下文。
-            hideContext ??= ownedHideContext;
-            // 后续分支可能刚加入活动子节点；在取消该分支旧操作前补齐这些新关系。
-            if (ownedHideContext == null) hideContext.CaptureChildren(this);
-
-            // 先登记新版本再取消旧异步操作。
-            var operationVersion = BeginSynchronousShowHideAction();
-
-            // 隐藏活动版本用于区分真正执行中的Hiding与取消或故障残留状态。
-            RegisterCurrentHideAction(operationVersion);
-
-            // 成功登记的实际隐藏流程接管序列化初态，Start不得再次重复初始化。
-            _isUIStateInitialized = true;
-            // 借用列表保存本层直接子界面的隐藏快照。
-            var children = ListPool<UIBase>.Get();
-            // 保证隐藏提前结束或抛错时仍清理快照和活动登记。
-            try
+            using (var ownedHideContext = hideContext == null ? UIHideContext.Capture(this) : null)
             {
-                // 取消回调重入后，旧流程不再继续。
-                if (!IsCurrentShowHideAction(operationVersion)) return;
+                // 递归隐藏沿用来源上下文，独立隐藏使用刚创建的上下文。
+                if (hideContext == null) hideContext = ownedHideContext;
+                // 后续分支可能刚加入活动子节点；在取消该分支旧操作前补齐这些新关系。
+                if (ownedHideContext == null) hideContext.CaptureChildren(this);
 
-                // 在生命周期开始时捕获直接子UI快照。
-                FindChildren(children, hideContext);
-                // 子树或隐藏前通知使本轮失效时停止旧流程。
-                if (!BeforeUIHideInvoke(children, operationVersion, hideContext)) return;
+                // 先登记新版本再取消旧异步操作。
+                var operationVersion = BeginSynchronousShowHideAction();
 
-                // 执行当前面板自身的同步隐藏行为。
-                OnUIHide();
-                // 自身隐藏行为完成后再次确认当前操作未被取代。
-                if (!IsCurrentShowHideAction(operationVersion)) return;
-                // 提交隐藏完成状态并派发完成通知。
-                AfterUIHidedInvoke(operationVersion);
-            }
-            finally
-            {
-                // 即使快照归还失败也要结束本轮隐藏活动登记。
+                // 隐藏活动版本用于区分真正执行中的Hiding与取消或故障残留状态。
+                RegisterCurrentHideAction(operationVersion);
+
+                // 成功登记的实际隐藏流程接管序列化初态，Start不得再次重复初始化。
+                _isUIStateInitialized = true;
+                // 借用列表保存本层直接子界面的隐藏快照。
+                var children = ListPool<UIBase>.Get();
+                // 保证隐藏提前结束或抛错时仍清理快照和活动登记。
                 try
                 {
-                    // 归还本轮直接子UI快照。
-                    ListPool<UIBase>.Release(children);
+                    // 取消回调重入后，旧流程不再继续。
+                    if (!IsCurrentShowHideAction(operationVersion)) return;
+
+                    // 在生命周期开始时捕获直接子UI快照。
+                    FindChildren(children, hideContext);
+                    // 子树或隐藏前通知使本轮失效时停止旧流程。
+                    if (!BeforeUIHideInvoke(children, operationVersion, hideContext)) return;
+
+                    // 执行当前面板自身的同步隐藏行为。
+                    OnUIHide();
+                    // 自身隐藏行为完成后再次确认当前操作未被取代。
+                    if (!IsCurrentShowHideAction(operationVersion)) return;
+                    // 提交隐藏完成状态并派发完成通知。
+                    AfterUIHidedInvoke(operationVersion);
                 }
                 finally
                 {
-                    // 同步隐藏完成、异常或被重入取代时都结束本轮隐藏活动登记。
-                    CompleteCurrentHideAction(operationVersion);
+                    // 即使快照归还失败也要结束本轮隐藏活动登记。
+                    try
+                    {
+                        // 归还本轮直接子UI快照。
+                        ListPool<UIBase>.Release(children);
+                    }
+                    finally
+                    {
+                        // 同步隐藏完成、异常或被重入取代时都结束本轮隐藏活动登记。
+                        CompleteCurrentHideAction(operationVersion);
+                    }
                 }
             }
         }
@@ -994,71 +1025,72 @@ namespace JH
             ThrowIfShowHideCancellationRequested(cancellationToken);
 
             // 取消旧操作也可能失活祖先，必须在任何业务回调前保留本轮资格。
-            using var hideContext = UIHideContext.Capture(this);
-
-            // 在隐藏前事件发生前登记本轮操作，修复事件重入覆盖。
-            var operationCts = BeginAsynchronousShowHideAction(cancellationToken, out var operationVersion);
-
-            // 登记当前异步隐藏活动，使Hiding仅在有效操作生存期内持有互斥优先级。
-            RegisterCurrentHideAction(operationVersion);
-
-            // 成功登记的异步隐藏流程接管序列化初态初始化。
-            _isUIStateInitialized = true;
-            // 借用列表保存异步隐藏启动阶段的直接子快照。
-            var children = ListPool<UIBase>.Get();
-            // 保证异步隐藏成功、失败或取消时都完成资源清理。
-            try
+            using (var hideContext = UIHideContext.Capture(this))
             {
-                // 捕获一次直接子UI关系并沿用到隐藏前流程结束。
-                FindChildren(children, hideContext);
-                // 子树联动或隐藏前通知使本轮失效时转入取消检查。
-                if (!BeforeUIHideInvoke(children, operationVersion, hideContext, operationCts))
-                    // 传播本轮版本失效或取消的具体原因。
-                    ThrowIfCurrentShowHideActionInvalid(operationCts, operationVersion);
+                // 在隐藏前事件发生前登记本轮操作，修复事件重入覆盖。
+                var operationCts = BeginAsynchronousShowHideAction(cancellationToken, out var operationVersion);
 
-                // 子树联动已同步结束，动画等待期间不保留层级引用或传递旧资格。
-                hideContext.Dispose();
+                // 登记当前异步隐藏活动，使Hiding仅在有效操作生存期内持有互斥优先级。
+                RegisterCurrentHideAction(operationVersion);
 
-                // Before事件可能重入，执行动画前再次校验本轮身份。
-                ThrowIfCurrentShowHideActionInvalid(operationCts, operationVersion);
-                // 等待自身隐藏表现，恢复阶段仍进入统一调度队列。
-                await UIOperationDispatcher.Continue(OnUIHideAsync(operationCts.Token));
-
-                // 处理器结束后再次阻止过期操作提交状态。
-                ThrowIfCurrentShowHideActionInvalid(operationCts, operationVersion);
-                // 所有隐藏行为结束后提交隐藏完成状态。
-                AfterUIHidedInvoke(operationVersion, operationCts);
-
-                // After回调也可能触发外部取消，成功完成前必须再观察一次。
-                ThrowIfCurrentShowHideActionInvalid(operationCts, operationVersion);
-            }
-            catch (Exception operationException)
-            {
-                // 失败时取消本轮派生操作，同时保留原始异常和取消回调异常。
-                CancelFailedShowHideAction(operationCts, operationException);
-                // 保留异步隐藏的原始失败结果向调用方传播。
-                throw;
-            }
-            finally
-            {
-                // 成功或失败都必须归还子UI快照并释放链接令牌注册。
+                // 成功登记的异步隐藏流程接管序列化初态初始化。
+                _isUIStateInitialized = true;
+                // 借用列表保存异步隐藏启动阶段的直接子快照。
+                var children = ListPool<UIBase>.Get();
+                // 保证异步隐藏成功、失败或取消时都完成资源清理。
                 try
                 {
-                    // 归还本轮隐藏使用的直接子界面快照。
-                    ListPool<UIBase>.Release(children);
+                    // 捕获一次直接子UI关系并沿用到隐藏前流程结束。
+                    FindChildren(children, hideContext);
+                    // 子树联动或隐藏前通知使本轮失效时转入取消检查。
+                    if (!BeforeUIHideInvoke(children, operationVersion, hideContext, operationCts))
+                        // 传播本轮版本失效或取消的具体原因。
+                        ThrowIfCurrentShowHideActionInvalid(operationCts, operationVersion);
+
+                    // 子树联动已同步结束，动画等待期间不保留层级引用或传递旧资格。
+                    hideContext.Dispose();
+
+                    // Before事件可能重入，执行动画前再次校验本轮身份。
+                    ThrowIfCurrentShowHideActionInvalid(operationCts, operationVersion);
+                    // 等待自身隐藏表现，恢复阶段仍进入统一调度队列。
+                    await UIOperationDispatcher.Continue(OnUIHideAsync(operationCts.Token));
+
+                    // 处理器结束后再次阻止过期操作提交状态。
+                    ThrowIfCurrentShowHideActionInvalid(operationCts, operationVersion);
+                    // 所有隐藏行为结束后提交隐藏完成状态。
+                    AfterUIHidedInvoke(operationVersion, operationCts);
+
+                    // After回调也可能触发外部取消，成功完成前必须再观察一次。
+                    ThrowIfCurrentShowHideActionInvalid(operationCts, operationVersion);
+                }
+                catch (Exception operationException)
+                {
+                    // 失败时取消本轮派生操作，同时保留原始异常和取消回调异常。
+                    CancelFailedShowHideAction(operationCts, operationException);
+                    // 保留异步隐藏的原始失败结果向调用方传播。
+                    throw;
                 }
                 finally
                 {
-                    // 即使结束隐藏活动登记异常，也必须释放链接取消源。
+                    // 成功或失败都必须归还子UI快照并释放链接令牌注册。
                     try
                     {
-                        // 取消和故障同样结束隐藏占权，后续同组请求可以发起显式恢复。
-                        CompleteCurrentHideAction(operationVersion);
+                        // 归还本轮隐藏使用的直接子界面快照。
+                        ListPool<UIBase>.Release(children);
                     }
                     finally
                     {
-                        // 释放本轮链接令牌注册和取消源。
-                        CompleteAsynchronousShowHideAction(operationCts);
+                        // 即使结束隐藏活动登记异常，也必须释放链接取消源。
+                        try
+                        {
+                            // 取消和故障同样结束隐藏占权，后续同组请求可以发起显式恢复。
+                            CompleteCurrentHideAction(operationVersion);
+                        }
+                        finally
+                        {
+                            // 释放本轮链接令牌注册和取消源。
+                            CompleteAsynchronousShowHideAction(operationCts);
+                        }
                     }
                 }
             }
@@ -1618,7 +1650,7 @@ namespace JH
         private bool IsCurrentNormalShowAction()
         {
             // 显示请求可能尚处于Hided入口预约窗口，因此不以State作为有效性前提。
-            if (_currentShowMode is not UIShowMode.Normal) return false;
+            if (_currentShowMode != UIShowMode.Normal) return false;
 
             // 普通显示还必须同时是当前有效显示预约。
             return IsCurrentShowAction();
@@ -1711,7 +1743,7 @@ namespace JH
             ThrowIfShowHideCancellationRequested(cancellationToken);
             // 将调用方取消和 Unity 对象销毁关联到本轮操作。
             var operationCts = CancellationTokenSource.CreateLinkedTokenSource(
-                cancellationToken, destroyCancellationToken);
+                cancellationToken, LifetimeToken);
 
             // 先登记新操作，再取消旧操作，保证最后请求获胜。
             var previousCts = _currentShowHideCts;
@@ -1819,7 +1851,7 @@ namespace JH
             // 对象已销毁时以取消结束生命周期。
             if (!this) throw new OperationCanceledException("UI对象已销毁。");
             // 继续观察 Unity 对象销毁对应的取消令牌。
-            destroyCancellationToken.ThrowIfCancellationRequested();
+            LifetimeToken.ThrowIfCancellationRequested();
         }
 
         /// <summary>
@@ -1932,7 +1964,7 @@ namespace JH
                 // 过渡初态先收口为Hided，再在当前初始化调度中重新执行异步准入。
                 HideNotCheckState();
                 // 将初始显示过渡与对象销毁令牌关联并启动。
-                ExecuteShowAsync(destroyCancellationToken).Forget();
+                ExecuteShowAsync(LifetimeToken).Forget();
             }
             // Hiding 初态先同步显示，再启动正常异步隐藏流程。
             else if (State == UIState.Hiding)
@@ -1944,7 +1976,7 @@ namespace JH
                     // 兼容原有Hiding初态，先恢复显示效果再异步完成隐藏。
                     ShowNotCheckState(UIShowMode.Normal);
                     // 启动与对象销毁令牌关联的初始隐藏过渡。
-                    ExecuteHideAsync(destroyCancellationToken).Forget();
+                    ExecuteHideAsync(LifetimeToken).Forget();
                 }
             }
         }

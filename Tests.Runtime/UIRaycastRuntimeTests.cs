@@ -161,26 +161,28 @@ namespace JH.Test_UIManager
             // 为“ui.HideAsyncActions”追加观测或重入回调，验证通知次数及执行顺序。
             ui.HideAsyncActions += WaitUntilCanceled;
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
-            var hiding = CaptureException(ui.HideAsync(cancellation.Token));
-            // 取消本轮操作，验证旧任务停止提交成功状态。
-            cancellation.Cancel();
-            // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
-            yield return WaitForTask(hiding);
+            using (var cancellation = new CancellationTokenSource())
+            {
+                // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
+                var hiding = CaptureException(ui.HideAsync(cancellation.Token));
+                // 取消本轮操作，验证旧任务停止提交成功状态。
+                cancellation.Cancel();
+                // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
+                yield return WaitForTask(hiding);
 
-            // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
-            // 确认界面（ui）的界面状态等于隐藏过渡态。
-            Assert.AreEqual(UIState.Hiding, ui.State);
-            // 确认效果所属组（group）的射线拦截配置为真。
-            Assert.IsTrue(group.blocksRaycasts, "取消不是隐藏完成。");
-            // 确认效果所属组（group）的可交互配置为真。
-            Assert.IsTrue(group.interactable);
-            // 提交界面（ui）的隐藏请求，检查子树联动与终态。
-            ui.Hide();
-            // 确认效果所属组（group）的射线拦截配置为假。
-            Assert.IsFalse(group.blocksRaycasts);
+                // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
+                // 确认界面（ui）的界面状态等于隐藏过渡态。
+                Assert.AreEqual(UIState.Hiding, ui.State);
+                // 确认效果所属组（group）的射线拦截配置为真。
+                Assert.IsTrue(group.blocksRaycasts, "取消不是隐藏完成。");
+                // 确认效果所属组（group）的可交互配置为真。
+                Assert.IsTrue(group.interactable);
+                // 提交界面（ui）的隐藏请求，检查子树联动与终态。
+                ui.Hide();
+                // 确认效果所属组（group）的射线拦截配置为假。
+                Assert.IsFalse(group.blocksRaycasts);
+            }
         }
 
         /// <summary>验证隐藏失败后继续拦截射线，直到后续隐藏成功。</summary>
@@ -223,29 +225,31 @@ namespace JH.Test_UIManager
             // 创建界面（ui）并配置测试所需的层级或表现组件。
             var ui = CreateRaycastPanel(true, false, out var group);
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 取消本轮操作，验证旧任务停止提交成功状态。
-            cancellation.Cancel();
-            // 启动并保存显示分支或操作（showing），随后检查等待、取消与完成结果。
-            var showing = CaptureException(ui.ShowAsync(cancellation.Token));
-            // 等待“WaitForTask(showing)”，再检查操作完成后的状态。
-            yield return WaitForTask(showing);
-            // 确认显示分支或操作（showing）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(showing.Result, Is.InstanceOf<OperationCanceledException>());
-            // 确认效果所属组（group）的射线拦截配置为假。
-            Assert.IsFalse(group.blocksRaycasts);
-            // 提交界面（ui）的显示请求，触发实际生命周期。
-            ui.Show();
-            // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
-            var hiding = CaptureException(ui.HideAsync(cancellation.Token));
-            // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
-            yield return WaitForTask(hiding);
-            // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
-            // 确认效果所属组（group）的射线拦截配置为真。
-            Assert.IsTrue(group.blocksRaycasts);
-            // 确认效果所属组（group）的可交互配置为假。
-            Assert.IsFalse(group.interactable);
+            using (var cancellation = new CancellationTokenSource())
+            {
+                // 取消本轮操作，验证旧任务停止提交成功状态。
+                cancellation.Cancel();
+                // 启动并保存显示分支或操作（showing），随后检查等待、取消与完成结果。
+                var showing = CaptureException(ui.ShowAsync(cancellation.Token));
+                // 等待“WaitForTask(showing)”，再检查操作完成后的状态。
+                yield return WaitForTask(showing);
+                // 确认显示分支或操作（showing）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(showing.Result, Is.InstanceOf<OperationCanceledException>());
+                // 确认效果所属组（group）的射线拦截配置为假。
+                Assert.IsFalse(group.blocksRaycasts);
+                // 提交界面（ui）的显示请求，触发实际生命周期。
+                ui.Show();
+                // 启动并保存隐藏分支或操作（hiding），随后检查等待、取消与完成结果。
+                var hiding = CaptureException(ui.HideAsync(cancellation.Token));
+                // 等待“WaitForTask(hiding)”，再检查操作完成后的状态。
+                yield return WaitForTask(hiding);
+                // 确认隐藏分支或操作（hiding）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(hiding.Result, Is.InstanceOf<OperationCanceledException>());
+                // 确认效果所属组（group）的射线拦截配置为真。
+                Assert.IsTrue(group.blocksRaycasts);
+                // 确认效果所属组（group）的可交互配置为假。
+                Assert.IsFalse(group.interactable);
+            }
         }
 
         /// <summary>验证 Rect 先注册的复合动效在过渡期间持续拦截射线。</summary>

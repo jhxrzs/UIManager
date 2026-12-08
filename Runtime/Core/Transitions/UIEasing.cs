@@ -15,84 +15,118 @@ namespace JH
             // 先限制输入时间，保留曲线输出自身的回退、过冲和弹跳。
             f = Mathf.Clamp01(f);
             // 用双精度计算曲线，再转换为 Unity 插值接口使用的单精度权重。
-            double t = ease switch
+            return (float)EvaluateNormalized(ease, f);
+        }
+
+        private static double EvaluateNormalized(Ease ease, float f)
+        {
+            switch (ease)
             {
-                Ease.Linear => f,
+                case Ease.Linear:
+                    return f;
 
                 // 正弦曲线以平滑的三角函数速度进入或离开端点。
-                Ease.InSine => 1 - Math.Cos(f * Math.PI / 2),
-                Ease.OutSine => Math.Sin(f * Math.PI / 2),
-                Ease.InOutSine => -(Math.Cos(Math.PI * f) - 1) / 2,
+                case Ease.InSine:
+                    return 1 - Math.Cos(f * Math.PI / 2);
+                case Ease.OutSine:
+                    return Math.Sin(f * Math.PI / 2);
+                case Ease.InOutSine:
+                    return -(Math.Cos(Math.PI * f) - 1) / 2;
 
                 // 二次多项式分别描述加速、减速与前后对称的速度变化。
-                Ease.InQuad => f * f,
-                Ease.OutQuad => 1 - (1 - f) * (1 - f),
-                Ease.InOutQuad => f < 0.5 ? 2 * f * f : 1 - Math.Pow(-2 * f + 2, 2) / 2,
+                case Ease.InQuad:
+                    return f * f;
+                case Ease.OutQuad:
+                    return 1 - (1 - f) * (1 - f);
+                case Ease.InOutQuad:
+                    return f < 0.5 ? 2 * f * f : 1 - Math.Pow(-2 * f + 2, 2) / 2;
 
                 // 三次多项式使端点附近的速度变化比二次曲线更集中。
-                Ease.InCubic => f * f * f,
-                Ease.OutCubic => 1 - Math.Pow(1 - f, 3),
-                Ease.InOutCubic => f < 0.5 ? 4 * f * f * f : 1 - Math.Pow(-2 * f + 2, 3) / 2,
+                case Ease.InCubic:
+                    return f * f * f;
+                case Ease.OutCubic:
+                    return 1 - Math.Pow(1 - f, 3);
+                case Ease.InOutCubic:
+                    return f < 0.5 ? 4 * f * f * f : 1 - Math.Pow(-2 * f + 2, 3) / 2;
 
                 // 四次多项式进一步压低缓入端或缓出端的速度。
-                Ease.InQuart => f * f * f * f,
-                Ease.OutQuart => 1 - Math.Pow(1 - f, 4),
-                Ease.InOutQuart => f < 0.5 ? 8 * f * f * f * f : 1 - Math.Pow(-2 * f + 2, 4) / 2,
+                case Ease.InQuart:
+                    return f * f * f * f;
+                case Ease.OutQuart:
+                    return 1 - Math.Pow(1 - f, 4);
+                case Ease.InOutQuart:
+                    return f < 0.5 ? 8 * f * f * f * f : 1 - Math.Pow(-2 * f + 2, 4) / 2;
 
                 // 五次多项式提供更显著的前慢后快或前快后慢变化。
-                Ease.InQuint => f * f * f * f * f,
-                Ease.OutQuint => 1 - Math.Pow(1 - f, 5),
-                Ease.InOutQuint => f < 0.5 ? 16 * f * f * f * f * f : 1 - Math.Pow(-2 * f + 2, 5) / 2,
+                case Ease.InQuint:
+                    return f * f * f * f * f;
+                case Ease.OutQuint:
+                    return 1 - Math.Pow(1 - f, 5);
+                case Ease.InOutQuint:
+                    return f < 0.5 ? 16 * f * f * f * f * f : 1 - Math.Pow(-2 * f + 2, 5) / 2;
 
                 // 指数曲线单独处理精确端点，避免指数尾部无法达到零或一。
-                Ease.InExpo => Mathf.Approximately(f, 0) ? 0 : Math.Pow(2, 10 * f - 10),
-                Ease.OutExpo => Mathf.Approximately(f, 1) ? 1 : 1 - Math.Pow(2, -10 * f),
-                Ease.InOutExpo => Mathf.Approximately(f, 0) ? 0 :
-                    Mathf.Approximately(f, 1) ? 1 :
-                    f < 0.5 ? Math.Pow(2, 20 * f - 10) / 2 : (2 - Math.Pow(2, -20 * f + 10)) / 2,
+                case Ease.InExpo:
+                    return Mathf.Approximately(f, 0) ? 0 : Math.Pow(2, 10 * f - 10);
+                case Ease.OutExpo:
+                    return Mathf.Approximately(f, 1) ? 1 : 1 - Math.Pow(2, -10 * f);
+                case Ease.InOutExpo:
+                    return Mathf.Approximately(f, 0) ? 0 :
+                        Mathf.Approximately(f, 1) ? 1 :
+                        f < 0.5 ? Math.Pow(2, 20 * f - 10) / 2 : (2 - Math.Pow(2, -20 * f + 10)) / 2;
 
                 // 圆弧曲线通过单位圆方程生成速度变化。
-                Ease.InCirc => 1 - Math.Sqrt(1 - Math.Pow(f, 2)),
-                Ease.OutCirc => Math.Sqrt(1 - Math.Pow(f - 1, 2)),
-                Ease.InOutCirc => f < 0.5
-                    ? (1 - Math.Sqrt(1 - Math.Pow(2 * f, 2))) / 2
-                    : (Math.Sqrt(1 - Math.Pow(-2 * f + 2, 2)) + 1) / 2,
+                case Ease.InCirc:
+                    return 1 - Math.Sqrt(1 - Math.Pow(f, 2));
+                case Ease.OutCirc:
+                    return Math.Sqrt(1 - Math.Pow(f - 1, 2));
+                case Ease.InOutCirc:
+                    return f < 0.5
+                        ? (1 - Math.Sqrt(1 - Math.Pow(2 * f, 2))) / 2
+                        : (Math.Sqrt(1 - Math.Pow(-2 * f + 2, 2)) + 1) / 2;
 
                 // 回退曲线先越过起点或终点，再回到目标权重。
-                Ease.InBack => 2.70158 * f * f * f - 1.70158 * f * f,
-                Ease.OutBack => 1 + 2.70158 * Math.Pow(f - 1, 3) + 1.70158 * Math.Pow(f - 1, 2),
-                Ease.InOutBack => f < 0.5
-                    ? Math.Pow(2 * f, 2) * ((2.5949095 + 1) * 2 * f - 2.5949095) / 2
-                    : (Math.Pow(2 * f - 2, 2) * ((2.5949095 + 1) * (f * 2 - 2) + 2.5949095) + 2) / 2,
+                case Ease.InBack:
+                    return 2.70158 * f * f * f - 1.70158 * f * f;
+                case Ease.OutBack:
+                    return 1 + 2.70158 * Math.Pow(f - 1, 3) + 1.70158 * Math.Pow(f - 1, 2);
+                case Ease.InOutBack:
+                    return f < 0.5
+                        ? Math.Pow(2 * f, 2) * ((2.5949095 + 1) * 2 * f - 2.5949095) / 2
+                        : (Math.Pow(2 * f - 2, 2) * ((2.5949095 + 1) * (f * 2 - 2) + 2.5949095) + 2) / 2;
 
                 // 弹性缓入由增长的指数包络调制正弦振荡，精确保留端点。
-                Ease.InElastic => Mathf.Approximately(f, 0) ? 0 :
-                    Mathf.Approximately(f, 1) ? 1 :
-                    -Math.Pow(2, 10 * f - 10) * Math.Sin((f * 10 - 10.75) * (2 * Math.PI / 3)),
+                case Ease.InElastic:
+                    return Mathf.Approximately(f, 0) ? 0 :
+                        Mathf.Approximately(f, 1) ? 1 :
+                        -Math.Pow(2, 10 * f - 10) * Math.Sin((f * 10 - 10.75) * (2 * Math.PI / 3));
 
                 // 弹性缓出用衰减振荡收敛到终点。
-                Ease.OutElastic => Mathf.Approximately(f, 0) ? 0 :
-                    Mathf.Approximately(f, 1) ? 1 :
-                    Math.Pow(2, -10 * f) * Math.Sin((f * 10 - 0.75) * (2 * Math.PI / 3)) + 1,
+                case Ease.OutElastic:
+                    return Mathf.Approximately(f, 0) ? 0 :
+                        Mathf.Approximately(f, 1) ? 1 :
+                        Math.Pow(2, -10 * f) * Math.Sin((f * 10 - 0.75) * (2 * Math.PI / 3)) + 1;
 
                 // 弹性缓入缓出在中点两侧分别使用增长和衰减包络。
-                Ease.InOutElastic => Mathf.Approximately(f, 0) ? 0 :
-                    Mathf.Approximately(f, 1) ? 1 :
-                    f < 0.5 ? -(Math.Pow(2, 20 * f - 10) * Math.Sin((20 * f - 11.125) * (2 * Math.PI / 4.5))) / 2 :
-                    Math.Pow(2, -20 * f + 10) * Math.Sin((20 * f - 11.125) * (2 * Math.PI / 4.5)) / 2 + 1,
+                case Ease.InOutElastic:
+                    return Mathf.Approximately(f, 0) ? 0 :
+                        Mathf.Approximately(f, 1) ? 1 :
+                        f < 0.5 ? -(Math.Pow(2, 20 * f - 10) * Math.Sin((20 * f - 11.125) * (2 * Math.PI / 4.5))) / 2 :
+                        Math.Pow(2, -20 * f + 10) * Math.Sin((20 * f - 11.125) * (2 * Math.PI / 4.5)) / 2 + 1;
 
                 // 弹跳以缓出分段抛物线为基准，通过镜像组合得到其他方向。
-                Ease.InBounce => 1 - GetOutBounce(1 - f),
-                Ease.OutBounce => GetOutBounce(f),
-                Ease.InOutBounce => f < 0.5
-                    ? (1 - GetOutBounce(1 - 2 * f)) / 2
-                    : (1 + GetOutBounce(2 * f - 1)) / 2,
+                case Ease.InBounce:
+                    return 1 - GetOutBounce(1 - f);
+                case Ease.OutBounce:
+                    return GetOutBounce(f);
+                case Ease.InOutBounce:
+                    return f < 0.5
+                        ? (1 - GetOutBounce(1 - 2 * f)) / 2
+                        : (1 + GetOutBounce(2 * f - 1)) / 2;
 
-                _ => f // 默认返回线性插值
-            };
-
-            // 数学计算完成后转换为动效系统使用的浮点权重。
-            return (float)t;
+                default:
+                    return f; // 默认返回线性插值
+            }
         }
 
         /// <summary>按四段抛物线计算由大到小的缓出弹跳。</summary>

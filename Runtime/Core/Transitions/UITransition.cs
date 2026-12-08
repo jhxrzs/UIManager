@@ -8,6 +8,18 @@ namespace JH
     /// <summary>仅供 UI 效果控制器使用的进度过渡，不公开通用 Tween 接口。</summary>
     internal static class UITransition
     {
+        internal static double UnscaledFrameTime
+        {
+            get
+            {
+#if UNITY_2020_2_OR_NEWER
+                return Time.unscaledTimeAsDouble;
+#else
+                return Time.unscaledTime;
+#endif
+            }
+        }
+
         /// <summary>使用真实时间推进 UI 进度，游戏暂停时仍可完成显隐。</summary>
         /// <param name="from">过渡开始时传入回调的数值。</param>
         /// <param name="to">过渡正常完成时传入回调的终值。</param>
@@ -45,14 +57,14 @@ namespace JH
             }
 
             // 使用双精度非缩放时间记录起点，避免暂停及长时间运行影响进度。
-            var startedAt = Time.unscaledTimeAsDouble;
+            var startedAt = UnscaledFrameTime;
             // 持续推进动画，直到经过时长达到目标或令牌取消。
             while (true)
             {
                 // 每帧先检查取消，再按真实经过时间决定是否到达终点。
                 cancellationToken.ThrowIfCancellationRequested();
                 // 将非缩放时间差换算为本轮线性进度。
-                var progress = (float)((Time.unscaledTimeAsDouble - startedAt) / duration);
+                var progress = (float)((UnscaledFrameTime - startedAt) / duration);
                 // 达到结束时间后退出循环，由统一收尾精确写入终值。
                 if (progress >= 1f) break;
 

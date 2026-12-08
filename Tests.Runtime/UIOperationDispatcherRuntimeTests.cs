@@ -317,35 +317,37 @@ namespace JH.Test_UIManager
             // 创建目标对象（target）并配置测试所需的层级或表现组件。
             var target = CreateUI("CancelQueueTarget", CreateObject("CancelQueueTargetRoot").transform);
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 初始化异步操作（operation）为空引用，作为后续回调的观测基准。
-            Task<Exception> operation = null;
-            // 初始化“notifications”为0，作为后续回调的观测基准。
-            var notifications = 0;
-            // 为“target.OnStateChanged”追加观测或重入回调，验证通知次数及执行顺序。
-            target.OnStateChanged += (_, _) => notifications++;
-            // 为“source.BeforeUIShowEvent”追加观测或重入回调，验证通知次数及执行顺序。
-            source.BeforeUIShowEvent += () =>
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 将异步操作（operation）设为“CaptureException(target.ShowAsync(cancellation.Token))”，建立当前测试条件。
-                operation = CaptureException(target.ShowAsync(cancellation.Token));
-                // 确认异步操作（operation）的完成标志为假。
-                Assert.IsFalse(operation.IsCompleted);
-                // 取消本轮操作，验证旧任务停止提交成功状态。
-                cancellation.Cancel();
-            };
+                // 初始化异步操作（operation）为空引用，作为后续回调的观测基准。
+                Task<Exception> operation = null;
+                // 初始化“notifications”为0，作为后续回调的观测基准。
+                var notifications = 0;
+                // 为“target.OnStateChanged”追加观测或重入回调，验证通知次数及执行顺序。
+                target.OnStateChanged += (previousState, currentState) => notifications++;
+                // 为“source.BeforeUIShowEvent”追加观测或重入回调，验证通知次数及执行顺序。
+                source.BeforeUIShowEvent += () =>
+                {
+                    // 将异步操作（operation）设为“CaptureException(target.ShowAsync(cancellation.Token))”，建立当前测试条件。
+                    operation = CaptureException(target.ShowAsync(cancellation.Token));
+                    // 确认异步操作（operation）的完成标志为假。
+                    Assert.IsFalse(operation.IsCompleted);
+                    // 取消本轮操作，验证旧任务停止提交成功状态。
+                    cancellation.Cancel();
+                };
 
-            // 提交原来源对象（source）的显示请求，触发实际生命周期。
-            source.Show();
-            // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
-            yield return WaitForTask(operation);
+                // 提交原来源对象（source）的显示请求，触发实际生命周期。
+                source.Show();
+                // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
+                yield return WaitForTask(operation);
 
-            // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
-            // 确认“notifications”等于0。
-            Assert.AreEqual(0, notifications);
-            // 确认目标对象（target）的界面状态等于隐藏终态。
-            Assert.AreEqual(UIState.Hided, target.State);
+                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
+                // 确认“notifications”等于0。
+                Assert.AreEqual(0, notifications);
+                // 确认目标对象（target）的界面状态等于隐藏终态。
+                Assert.AreEqual(UIState.Hided, target.State);
+            }
         }
 
         /// <summary>验证排队异步请求的对象被销毁后报告取消并继续处理其他请求。</summary>
@@ -449,33 +451,35 @@ namespace JH.Test_UIManager
         public void Show_LongFiniteRequestChain_ShouldDrainWithoutRecursiveDispatch()
         {
             // 本用例验证消费器不递归入栈，显式提高循环保护上限以覆盖长但有限的业务链。
-            using var limit = new LoopLimitScope(1024);
-            // 创建界面（ui）并配置测试所需的层级或表现组件。
-            var ui = CreateUI("FiniteChain", CreateObject("FiniteChainRoot").transform);
-            // 初始化“transitions”为0，作为后续回调的观测基准。
-            var transitions = 0;
-            // 为“ui.OnStateChanged”追加观测或重入回调，验证通知次数及执行顺序。
-            ui.OnStateChanged += (_, state) =>
+            using (var limit = new LoopLimitScope(1024))
             {
-                // 根据“state != UIState.Showed && state != UIState.Hided”选择对应测试路径。
-                if (state != UIState.Showed && state != UIState.Hided) return;
-                // 更新“transitions”的计数，记录回调实际执行次数。
-                transitions++;
-                // 根据“transitions >= 1024”选择对应测试路径。
-                if (transitions >= 1024) return;
-                // 根据“state == UIState.Showed”选择对应测试路径。
-                if (state == UIState.Showed) ui.Hide();
-                // 覆盖条件不成立时的另一条配置或清理路径。
-                else ui.Show();
-            };
+                // 创建界面（ui）并配置测试所需的层级或表现组件。
+                var ui = CreateUI("FiniteChain", CreateObject("FiniteChainRoot").transform);
+                // 初始化“transitions”为0，作为后续回调的观测基准。
+                var transitions = 0;
+                // 为“ui.OnStateChanged”追加观测或重入回调，验证通知次数及执行顺序。
+                ui.OnStateChanged += (_, state) =>
+                {
+                    // 根据“state != UIState.Showed && state != UIState.Hided”选择对应测试路径。
+                    if (state != UIState.Showed && state != UIState.Hided) return;
+                    // 更新“transitions”的计数，记录回调实际执行次数。
+                    transitions++;
+                    // 根据“transitions >= 1024”选择对应测试路径。
+                    if (transitions >= 1024) return;
+                    // 根据“state == UIState.Showed”选择对应测试路径。
+                    if (state == UIState.Showed) ui.Hide();
+                    // 覆盖条件不成立时的另一条配置或清理路径。
+                    else ui.Show();
+                };
 
-            // 提交界面（ui）的显示请求，触发实际生命周期。
-            ui.Show();
+                // 提交界面（ui）的显示请求，触发实际生命周期。
+                ui.Show();
 
-            // 确认“transitions”等于1024。
-            Assert.AreEqual(1024, transitions);
-            // 确认界面（ui）的界面状态等于隐藏终态。
-            Assert.AreEqual(UIState.Hided, ui.State);
+                // 确认“transitions”等于1024。
+                Assert.AreEqual(1024, transitions);
+                // 确认界面（ui）的界面状态等于隐藏终态。
+                Assert.AreEqual(UIState.Hided, ui.State);
+            }
         }
     }
 }

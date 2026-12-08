@@ -510,17 +510,19 @@ namespace JH.Test_UIManager
         public void AutoParent_RejectionLog_ShouldIdentifyChildAndUnreadyAncestor()
         {
             // 创建捕获日志（log），隔离本用例的资源或观测数据。
-            using var log = new SchedulingLogScope();
-            // 保存子界面（child）的基准值“CreateBlockedAutoChain(false, out _, out _, out _)”，供后续比较或恢复。
-            var child = CreateBlockedAutoChain(false, out _, out _, out _);
+            using (var log = new SchedulingLogScope())
+            {
+                // 保存子界面（child）的基准值“CreateBlockedAutoChain(false, out _, out _, out _)”，供后续比较或恢复。
+                var child = CreateBlockedAutoChain(false, out _, out _, out _);
 
-            // 提交子界面（child）的显示请求，触发实际生命周期。
-            child.Show();
+                // 提交子界面（child）的显示请求，触发实际生命周期。
+                child.Show();
 
-            // 确认“log.Messages.Exists(message => message.Contains("AutoChild") && message.Contains("显示预演失败") && messa…”满足约束“Is.True”。
-            Assert.That(log.Messages.Exists(message => message.Contains("AutoChild") &&
-                message.Contains("显示预演失败") && message.Contains("BlockedParent") &&
-                message.Contains("显示请求被拒绝")), Is.True);
+                // 确认“log.Messages.Exists(message => message.Contains("AutoChild") && message.Contains("显示预演失败") && messa…”满足约束“Is.True”。
+                Assert.That(log.Messages.Exists(message => message.Contains("AutoChild") &&
+                    message.Contains("显示预演失败") && message.Contains("BlockedParent") &&
+                    message.Contains("显示请求被拒绝")), Is.True);
+            }
         }
 
         /// <summary>验证随父显示允许子界面在父界面仍 Showing 时完成。</summary>

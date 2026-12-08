@@ -17,7 +17,7 @@ namespace JH.Test_UIManager
         /// <summary>隔离本用例 UI 层级的 Canvas 根对象。</summary>
         private GameObject canvasRoot;
         /// <summary>本用例拥有的临时材质，结束时统一释放。</summary>
-        private readonly List<Material> materials = new();
+        private readonly List<Material> materials = new List<Material>();
 
         /// <summary>创建本用例专用的 Canvas 环境，隔离不同流动组测试的对象与材质。</summary>
         [SetUp]
@@ -600,8 +600,8 @@ namespace JH.Test_UIManager
         {
             // 执行真实 Canvas 网格重建，检查实际顶点表现而非仅依赖进度值。
             image.Rebuild(CanvasUpdate.PreRender);
-            // 保存实际网格（mesh）的基准值“image.canvasRenderer.GetMesh()”，供后续比较或恢复。
-            var mesh = image.canvasRenderer.GetMesh();
+            // 保存实际网格（mesh）的基准值“UIFlowMeshProbe.Capture(image)”，供后续比较或恢复。
+            var mesh = UIFlowMeshProbe.Capture(image);
             // 确认实际网格（mesh）存在。
             Assert.NotNull(mesh);
             // 确认“mesh.vertexCount”符合4。

@@ -6,7 +6,7 @@
     "UnityEditor.TestRunner",
     "com.jh.uimanager.runtime",
     "UniTask",
-    "Unity.ugui",
+    "UnityEngine.UI",
     "Unity.TextMeshPro",
     "Unity.InputSystem",
     "Unity.InputSystem.TestFramework"

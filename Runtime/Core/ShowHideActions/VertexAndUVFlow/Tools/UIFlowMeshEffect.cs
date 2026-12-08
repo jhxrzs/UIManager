@@ -131,6 +131,9 @@ namespace JH
         /// </summary>
         [SerializeField, HideInInspector]
         private Vector3[] originVerticesOS;
+#if !UNITY_2022_2_OR_NEWER
+        private bool captureOriginVertices;
+#endif
 
         /// <summary>
         ///  旧版序列化数据保留的顶点距离顺序。
@@ -220,7 +223,7 @@ namespace JH
         ///  缓存Graphic本轮生成的未变形顶点，避免细分和形变阶段重复读取。
         /// </summary>
         private readonly List<UIVertex> sourceVertices =
-            new(DefaultHorizontalSegments * DefaultVerticalSegments);
+            new List<UIVertex>(DefaultHorizontalSegments * DefaultVerticalSegments);
 
         /// <summary>
         ///  可以由多个Graphic共同使用的流动材质模板。
@@ -582,7 +585,7 @@ namespace JH
             // 销毁清理期间不查询层级或重新登记组状态。
             if (isDestroying || !this) return;
             // GetComponentInParent包含自身，Controller与Graphic位于同一节点时也能登记。
-            var currentController = GetComponentInParent<UIFlowGroupController>(true);
+            var currentController = UIFlowGroupController.FindNearest(this);
             // 最近控制器发生变化时先解除仍登记的旧组。
             if (groupController && groupController != currentController)
                 // 恢复独立可见状态并清除旧路径与参数。
@@ -634,13 +637,14 @@ namespace JH
             if (!mesh) return;
 
             // VertexHelper保证位置、UV、颜色和索引通道按UGUI格式一起读写。
-            using var vertexHelper = new VertexHelper(mesh);
+            using (var vertexHelper = new VertexHelper(mesh))
+            {
+                // 两个IMeshModifier入口复用完全相同的连续曲面逻辑。
+                ModifyMesh(vertexHelper);
 
-            // 两个IMeshModifier入口复用完全相同的连续曲面逻辑。
-            ModifyMesh(vertexHelper);
-
-            // 将修改后的全部顶点通道和拓扑写回Graphic提供的Mesh。
-            vertexHelper.FillMesh(mesh);
+                // 将修改后的全部顶点通道和拓扑写回Graphic提供的Mesh。
+                vertexHelper.FillMesh(mesh);
+            }
         }
 
         /// <summary>
@@ -648,6 +652,23 @@ namespace JH
         /// </summary>
         /// <param name="vertexHelper">Graphic本帧重新生成的可靠源网格。</param>
         public void ModifyMesh(VertexHelper vertexHelper)
+        {
+            ModifyGraphicMesh(vertexHelper);
+#if !UNITY_2022_2_OR_NEWER
+            if (captureOriginVertices && vertexHelper != null)
+            {
+                originVerticesOS = new Vector3[vertexHelper.currentVertCount];
+                var vertex = default(UIVertex);
+                for (var i = 0; i < originVerticesOS.Length; i++)
+                {
+                    vertexHelper.PopulateUIVertex(ref vertex, i);
+                    originVerticesOS[i] = vertex.position;
+                }
+            }
+#endif
+        }
+
+        private void ModifyGraphicMesh(VertexHelper vertexHelper)
         {
             // 停用状态必须保留Graphic自身网格，保证组件开关和遮罩重建稳定。
             if (!isActiveAndEnabled || vertexHelper == null || vertexHelper.currentVertCount == 0)
@@ -877,6 +898,7 @@ namespace JH
             if (!graphic || !render) return;
 
             // 请求标准Graphic流程生成当前Sprite或文字对应的可靠源网格。
+#if UNITY_2022_2_OR_NEWER
             graphic.SetVerticesDirty();
 
             // 当前调用由旧API约定需要立即取得结果，因此主动提交一次Canvas重建。
@@ -888,7 +910,22 @@ namespace JH
             if (!mesh) return;
 
             // 复制顶点只用于兼容旧序列化和距离排序，不参与逐帧曲面生成。
-            originVerticesOS = Array.ConvertAll(mesh.vertices, vertex => vertex);
+            originVerticesOS = mesh.vertices;
+#else
+            // 旧版 CanvasRenderer 无法读回网格，在 uGUI 重建时记录同一批顶点。
+            var wasCapturing = captureOriginVertices;
+            captureOriginVertices = true;
+            try
+            {
+                MarkVerticesDirty();
+                Canvas.ForceUpdateCanvases();
+                if (textTMP && textTMP.mesh) originVerticesOS = textTMP.mesh.vertices;
+            }
+            finally
+            {
+                captureOriginVertices = wasCapturing;
+            }
+#endif
 
             // 原始顶点更新后同步维护旧距离顺序。
             UpdateDistanceIndexFromCachedVertices();
@@ -1252,7 +1289,7 @@ namespace JH
         /// </summary>
         /// <param name="vertex">保留原始位置、颜色和纹理数据的UI顶点。</param>
         /// <param name="flowContext">包含共享Shader选择和本帧进度的不可变上下文。</param>
-        /// <returns>自定义材质保持不变；共享流动材质在uv0.z中携带进度的UI顶点。</returns>
+        /// <returns>为共享流动材质写入进度后的顶点。</returns>
         private static UIVertex ApplySharedShaderProgress(
             UIVertex vertex,
             FlowContext flowContext)
@@ -1260,6 +1297,7 @@ namespace JH
             // 自定义材质可能自行使用uv0.z，非流动Shader绝对不能覆盖该通道。
             if (!flowContext.UseSharedFlowShader) return vertex;
 
+#if UNITY_2020_2_OR_NEWER
             // 复制基础UV完整四维数据，只修改普通UGUI纹理采样不会使用的z分量。
             var uv0 = vertex.uv0;
 
@@ -1268,6 +1306,12 @@ namespace JH
 
             // 将修改后的UV写回顶点，同时保留xy纹理坐标和原始w分量。
             vertex.uv0 = uv0;
+#else
+            // 旧版 UIVertex 的 uv0 只有 xy，独立进度放入额外顶点通道。
+            var uv1 = vertex.uv1;
+            uv1.x = flowContext.Progress;
+            vertex.uv1 = uv1;
+#endif
 
             // 返回能够直接写入VertexHelper的完整顶点。
             return vertex;
@@ -1646,7 +1690,7 @@ namespace JH
         }
 
         /// <summary>
-        ///  判断当前Graphic是否正在使用能够读取uv0.z独立进度的流动Shader。
+        ///  判断当前Graphic是否正在使用可读取顶点独立进度的流动Shader。
         /// </summary>
         /// <returns>当前材质与共享模板使用同一Shader时返回true，否则返回false。</returns>
         private bool UsesSharedFlowShader()
@@ -1658,7 +1702,17 @@ namespace JH
             var currentMaterial = graphic.material;
 
             // 同Shader的用户材质同样支持顶点进度，同时仍能保留用户自己的材质参数。
-            return currentMaterial && currentMaterial.shader == materialPrefab.shader;
+            if (!currentMaterial || currentMaterial.shader != materialPrefab.shader) return false;
+#if !UNITY_2020_2_OR_NEWER
+            var canvas = graphic.canvas;
+            if (canvas)
+            {
+                var channels = canvas.additionalShaderChannels;
+                if ((channels & AdditionalCanvasShaderChannels.TexCoord1) == 0)
+                    canvas.additionalShaderChannels = channels | AdditionalCanvasShaderChannels.TexCoord1;
+            }
+#endif
+            return true;
         }
 
         /// <summary>

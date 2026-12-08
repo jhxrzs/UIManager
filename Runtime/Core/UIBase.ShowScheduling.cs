@@ -4,7 +4,9 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
 using UnityEngine;
+#if UNITY_2021_1_OR_NEWER
 using UnityEngine.Pool;
+#endif
 
 namespace JH
 {
@@ -147,9 +149,9 @@ namespace JH
         private bool ShouldDeferStrictInitialShow()
         {
             // 只有严格Showed初态会因父子Start顺序产生不确定结果。
-            if (parentShowPolicy is not UIParentShowPolicy.RequireParentChainShowedForDirectShow ||
+            if (parentShowPolicy != UIParentShowPolicy.RequireParentChainShowedForDirectShow ||
                 // 非严格初态或没有可用直接父界面时不进入延后机制。
-                State is not UIState.Showed) return false;
+                State != UIState.Showed) return false;
 
             // 沿连续UIBase父链同时查找待初始化节点和已经确定的失败条件。
             var hasPendingParent = false;
@@ -162,7 +164,7 @@ namespace JH
                 if (parentUI._isUIStateInitialized)
                 {
                     // 已初始化但不处于活动显示状态的祖先不能靠等待 Start 修复。
-                    if (!parentUI.gameObject.activeInHierarchy || parentUI.State is not UIState.Showed)
+                    if (!parentUI.gameObject.activeInHierarchy || parentUI.State != UIState.Showed)
                         // 该祖先需要真实显示请求，不继续延后初态等待。
                         return false;
                     // 当前祖先就绪，继续检查更上一级。
@@ -421,7 +423,7 @@ namespace JH
         {
             // 父级联不再向上递归，严格父链策略也禁止当前UI主动拉起父页面。
             return showMode is UIShowMode.Normal &&
-                   parentShowPolicy is not UIParentShowPolicy.RequireParentChainShowedForDirectShow;
+                   parentShowPolicy != UIParentShowPolicy.RequireParentChainShowedForDirectShow;
         }
 
         /// <summary>
@@ -652,7 +654,7 @@ namespace JH
         private static bool RequiresSiblingHide(UIBase sibling)
         {
             // Showing、Showed及执行中或残留Hiding都应收口，Hided入口预约则需单独取消。
-            return sibling && (sibling.State is not UIState.Hided || sibling.IsCurrentShowAction());
+            return sibling && (sibling.State != UIState.Hided || sibling.IsCurrentShowAction());
         }
     }
 }

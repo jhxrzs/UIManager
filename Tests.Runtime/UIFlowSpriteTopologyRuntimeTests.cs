@@ -12,7 +12,7 @@ namespace JH.Test_UIManager
         /// <summary>隔离本用例 UI 层级的 Canvas 根对象。</summary>
         private GameObject canvasRoot;
         /// <summary>本用例生成并需要释放的纹理、Sprite 或材质资源。</summary>
-        private readonly List<Object> assets = new();
+        private readonly List<Object> assets = new List<Object>();
 
         /// <summary>销毁本用例拥有的对象并恢复修改过的全局设置，隔离后续测试。</summary>
         [TearDown]
@@ -45,8 +45,8 @@ namespace JH.Test_UIManager
             var effect = image.gameObject.AddComponent<UIFlowMeshEffect>();
             // 执行真实 Canvas 网格重建，检查实际顶点表现而非仅依赖进度值。
             image.Rebuild(CanvasUpdate.PreRender);
-            // 保存原始基准（original）的基准值“image.canvasRenderer.GetMesh()”，供后续比较或恢复。
-            var original = image.canvasRenderer.GetMesh();
+            // 保存原始基准（original）的基准值“UIFlowMeshProbe.Capture(image)”，供后续比较或恢复。
+            var original = UIFlowMeshProbe.Capture(image);
             // 保存“originalBounds”的基准值“original.bounds”，供后续比较或恢复。
             var originalBounds = original.bounds;
             // 保存“originalTriangles”的基准值“original.triangles”，供后续比较或恢复。
@@ -64,8 +64,8 @@ namespace JH.Test_UIManager
             effect.EffectAmount = progress;
             // 执行真实 Canvas 网格重建，检查实际顶点表现而非仅依赖进度值。
             image.Rebuild(CanvasUpdate.PreRender);
-            // 保存实际结果（actual）的基准值“image.canvasRenderer.GetMesh()”，供后续比较或恢复。
-            var actual = image.canvasRenderer.GetMesh();
+            // 保存实际结果（actual）的基准值“UIFlowMeshProbe.Capture(image)”，供后续比较或恢复。
+            var actual = UIFlowMeshProbe.Capture(image);
             // 确认“actual.vertexCount”符合4。
             Assert.That(actual.vertexCount, Is.EqualTo(4));
             // 确认“actual.triangles”等于“originalTriangles”。
@@ -104,8 +104,38 @@ namespace JH.Test_UIManager
             effect.EffectAmount = 0.5f;
             // 执行真实 Canvas 网格重建，检查实际顶点表现而非仅依赖进度值。
             image.Rebuild(CanvasUpdate.PreRender);
-            // 确认“image.canvasRenderer.GetMesh().vertexCount”满足约束“Is.GreaterThan(4)”。
-            Assert.That(image.canvasRenderer.GetMesh().vertexCount, Is.GreaterThan(4));
+            // 确认“UIFlowMeshProbe.Capture(image).vertexCount”满足约束“Is.GreaterThan(4)”。
+            Assert.That(UIFlowMeshProbe.Capture(image).vertexCount, Is.GreaterThan(4));
+        }
+
+        [Test]
+        public void FlowShader_ShouldReceiveProgressInTheEngineSpecificVertexChannel()
+        {
+            const float progress = 0.4f;
+            var image = CreateImage();
+            var shader = Shader.Find("JH/UI/VertexAndUVFlow");
+            Assert.IsNotNull(shader);
+            var sharedMaterial = new Material(shader);
+            assets.Add(sharedMaterial);
+            image.material = sharedMaterial;
+
+            var effect = image.gameObject.AddComponent<UIFlowMeshEffect>();
+            effect.materialPrefab = sharedMaterial;
+            effect.EndScreenPoint = new Vector3(600, 300, 0);
+            effect.EffectAmount = progress;
+            image.Rebuild(CanvasUpdate.PreRender);
+
+            var mesh = UIFlowMeshProbe.Capture(image);
+            var uv = new List<Vector4>();
+#if UNITY_2020_2_OR_NEWER
+            mesh.GetUVs(0, uv);
+            foreach (var vertex in uv) Assert.That(vertex.z, Is.EqualTo(progress).Within(0.0001f));
+#else
+            Assert.That(image.canvas.additionalShaderChannels.HasFlag(AdditionalCanvasShaderChannels.TexCoord1));
+            mesh.GetUVs(1, uv);
+            foreach (var vertex in uv) Assert.That(vertex.x, Is.EqualTo(progress).Within(0.0001f));
+#endif
+            Assert.That(uv.Count, Is.EqualTo(mesh.vertexCount).And.GreaterThan(4));
         }
 
         /// <summary>创建可重建网格的测试 Image，供流动效果的顶点与可见性断言使用。</summary>

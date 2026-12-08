@@ -17,9 +17,9 @@ namespace JH.Test_UIManager
             /// <summary>进入日志捕获作用域前的调度日志开关。</summary>
             private readonly bool _previous = UIOperationSettings.EnableSchedulingLogs;
             /// <summary>按回调顺序保存的 UIManager 日志消息。</summary>
-            internal readonly List<string> Messages = new();
+            internal readonly List<string> Messages = new List<string>();
             /// <summary>与消息逐项对应的 Unity 日志等级。</summary>
-            internal readonly List<LogType> Types = new();
+            internal readonly List<LogType> Types = new List<LogType>();
 
             /// <summary>临时配置调度日志开关并捕获框架产生的日志。</summary>
             /// <param name="enabled">作用域内是否启用调度日志。</param>

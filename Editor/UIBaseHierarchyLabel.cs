@@ -19,11 +19,11 @@ namespace JH
         ///  Hierarchy右侧标签样式。
         /// </summary>
         private static GUIStyle LabelStyle =>
-            _labelStyle ??= new GUIStyle(EditorStyles.label)
+            _labelStyle ?? (_labelStyle = new GUIStyle(EditorStyles.label)
             {
                 normal = { textColor = Color.yellow },
                 alignment = TextAnchor.MiddleRight
-            };
+            });
         
         /// <summary>
         ///  延迟注册Hierarchy绘制回调，确保编辑器API已完成初始化。
@@ -92,7 +92,7 @@ namespace JH
             var mutexPriorityValue = serializedUI.FindProperty("mutexPriority").intValue;
 
             // Showing和Showed均按显示生命周期标记，其余状态按隐藏标记。
-            var stateLabel = uiBase.State is UIState.Showed or UIState.Showing ? "S" : "H";
+            var stateLabel = uiBase.State == UIState.Showed || uiBase.State == UIState.Showing ? "S" : "H";
             // 组合组号、优先级和显隐缩写作为标签内容。
             var labelContent = $"{mutexGroupValue}/{mutexPriorityValue} {stateLabel}";
 

@@ -21,7 +21,7 @@ namespace JH
         ///  Key 枚举声明的全部名称和别名，按名称校验时忽略大小写。
         /// </summary>
         private static readonly HashSet<string> DeclaredKeyNames =
-            new(Enum.GetNames(typeof(Key)), StringComparer.OrdinalIgnoreCase);
+            new HashSet<string>(Enum.GetNames(typeof(Key)), StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         ///  按键触发后的显隐行为。
@@ -39,7 +39,7 @@ namespace JH
         ///  编辑器解析后供运行时直接读取的按键列表。
         /// </summary>
         [SerializeField, HideInInspector]
-        private List<Key> keys = new();
+        private List<Key> keys = new List<Key>();
 
         /// <summary>
         ///  当前无法识别的按键名称，用于Inspector显示配置错误。
@@ -84,7 +84,7 @@ namespace JH
         internal void RefreshKeys()
         {
             // 兼容外部序列化数据将缓存列表写为null的情况。
-            keys ??= new List<Key>();
+            if (keys == null) keys = new List<Key>();
 
             // 每次解析都先清空旧缓存，保证字符串是唯一配置来源。
             keys.Clear();

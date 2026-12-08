@@ -32,7 +32,7 @@ namespace JH
                 // 保存调用方要求的显示态射线阻挡值。
                 _blocksRaycastsWhenVisible = value;
                 // 仅在显示中或已显示阶段立即应用新配置。
-                if (State is UIState.Showing or UIState.Showed) _raycastCanvasGroup.blocksRaycasts = value;
+                if (State == UIState.Showing || State == UIState.Showed) _raycastCanvasGroup.blocksRaycasts = value;
             }
         }
 

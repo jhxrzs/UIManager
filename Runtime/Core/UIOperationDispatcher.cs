@@ -16,7 +16,7 @@ namespace JH
     internal static partial class UIOperationDispatcher
     {
         /// <summary>等待主线程依次消费的显隐工作队列。</summary>
-        private static readonly Queue<WorkItem> Pending = new();
+        private static readonly Queue<WorkItem> Pending = new Queue<WorkItem>();
         /// <summary>是否正在消费当前同步工作，用于阻止递归消费队列。</summary>
         private static bool _isExecuting;
         /// <summary>当前同步工作所属的请求来源，供重入和异步恢复沿用。</summary>
@@ -228,7 +228,7 @@ namespace JH
                 (request.IsShow.HasValue && request.IsShow.Value != isShow)) return;
 
             // 切换请求与普通显隐请求共用同一条来源链，并按实际执行方向计数。
-            request.IsShow ??= isShow;
+            if (!request.IsShow.HasValue) request.IsShow = isShow;
 
             // 从零开始统计同一目标同一方向的已执行祖先请求。
             var count = 0;
@@ -289,12 +289,8 @@ namespace JH
                 // 在相邻请求之间插入换行和来源箭头。
                 if (path.Length > 0) path.Append("\n  → ");
                 // 输出面板路径以及当前请求的显隐或切换方向。
-                path.Append(node.PanelPath).Append(node.IsShow switch
-                {
-                    true => ".Show",
-                    false => ".Hide",
-                    null => ".Switch"
-                });
+                var operation = node.IsShow.HasValue ? (node.IsShow.Value ? ".Show" : ".Hide") : ".Switch";
+                path.Append(node.PanelPath).Append(operation);
                 // 标明当前被阻止请求或祖先是否实际开始生命周期。
                 path.Append(ReferenceEquals(node, request) ? " [本次被阻止]" :
                     node.HasStarted ? " [已执行]" : " [未启动生命周期]");
@@ -309,7 +305,7 @@ namespace JH
         /// </summary>
         /// <param name="task">需要等待或观察的异步任务。</param>
         /// <returns>携带当前请求来源的可等待对象。</returns>
-        internal static DispatchAwaitable Continue(UniTask task) => new(task, _currentRequest);
+        internal static DispatchAwaitable Continue(UniTask task) => new DispatchAwaitable(task, _currentRequest);
 
     }
 }

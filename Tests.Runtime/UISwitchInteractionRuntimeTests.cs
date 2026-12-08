@@ -205,37 +205,39 @@ namespace JH.Test_UIManager
         public void SwitchInteraction_CallbackLoop_ShouldRespectBehaviorExecutionLimit(bool isAsync)
         {
             // 创建“limit”，隔离本用例的资源或观测数据。
-            using var limit = new LoopLimitScope(2);
-            // 创建目标对象（target）并配置测试所需的层级或表现组件。
-            var target = CreateUI("SwitchLoop", CreateObject("SwitchLoopRoot").transform);
-            // 创建按钮（button）并配置测试所需的层级或表现组件。
-            var button = CreateSwitchInteractionButton(target, isAsync);
-            // 初始化显示次数（shows）为0，作为后续回调的观测基准。
-            var shows = 0;
-            // 初始化隐藏次数（hides）为0，作为后续回调的观测基准。
-            var hides = 0;
-            // 为“target.AfterUIShowedEvent”追加观测或重入回调，验证通知次数及执行顺序。
-            target.AfterUIShowedEvent += () => { shows++; button.onClick.Invoke(); };
-            // 为“target.AfterUIHidedEvent”追加观测或重入回调，验证通知次数及执行顺序。
-            target.AfterUIHidedEvent += () => { hides++; button.onClick.Invoke(); };
-            // 登记本步骤预期产生的异常日志，区分被测失败与意外错误。
-            LogAssert.Expect(LogType.Exception, new Regex("UIRequestLoopException: UI循环调度次数超限"));
+            using (var limit = new LoopLimitScope(2))
+            {
+                // 创建目标对象（target）并配置测试所需的层级或表现组件。
+                var target = CreateUI("SwitchLoop", CreateObject("SwitchLoopRoot").transform);
+                // 创建按钮（button）并配置测试所需的层级或表现组件。
+                var button = CreateSwitchInteractionButton(target, isAsync);
+                // 初始化显示次数（shows）为0，作为后续回调的观测基准。
+                var shows = 0;
+                // 初始化隐藏次数（hides）为0，作为后续回调的观测基准。
+                var hides = 0;
+                // 为“target.AfterUIShowedEvent”追加观测或重入回调，验证通知次数及执行顺序。
+                target.AfterUIShowedEvent += () => { shows++; button.onClick.Invoke(); };
+                // 为“target.AfterUIHidedEvent”追加观测或重入回调，验证通知次数及执行顺序。
+                target.AfterUIHidedEvent += () => { hides++; button.onClick.Invoke(); };
+                // 登记本步骤预期产生的异常日志，区分被测失败与意外错误。
+                LogAssert.Expect(LogType.Exception, new Regex("UIRequestLoopException: UI循环调度次数超限"));
 
-            // 从真实控件事件入口触发输入，验证当前实体绑定与方向选择。
-            button.onClick.Invoke();
+                // 从真实控件事件入口触发输入，验证当前实体绑定与方向选择。
+                button.onClick.Invoke();
 
-            // 确认显示次数（shows）等于2。
-            Assert.AreEqual(2, shows);
-            // 确认隐藏次数（hides）等于2。
-            Assert.AreEqual(2, hides);
-            // 确认目标对象（target）的界面状态等于隐藏终态。
-            Assert.AreEqual(UIState.Hided, target.State);
-            // 创建“independent”并配置测试所需的层级或表现组件。
-            var independent = CreateUI("AfterSwitchLoop", CreateObject("IndependentRoot").transform);
-            // 提交“independent”的显示请求，触发实际生命周期。
-            independent.Show();
-            // 确认“independent”的界面状态等于显示终态。
-            Assert.AreEqual(UIState.Showed, independent.State, "循环被阻止后，调度器应能继续处理独立请求。");
+                // 确认显示次数（shows）等于2。
+                Assert.AreEqual(2, shows);
+                // 确认隐藏次数（hides）等于2。
+                Assert.AreEqual(2, hides);
+                // 确认目标对象（target）的界面状态等于隐藏终态。
+                Assert.AreEqual(UIState.Hided, target.State);
+                // 创建“independent”并配置测试所需的层级或表现组件。
+                var independent = CreateUI("AfterSwitchLoop", CreateObject("IndependentRoot").transform);
+                // 提交“independent”的显示请求，触发实际生命周期。
+                independent.Show();
+                // 确认“independent”的界面状态等于显示终态。
+                Assert.AreEqual(UIState.Showed, independent.State, "循环被阻止后，调度器应能继续处理独立请求。");
+            }
         }
 
         /// <summary>验证显示动画等待期间的切换按顺序取消旧显示并执行后续方向。</summary>

@@ -75,9 +75,9 @@ namespace JH.Test_UIManager
             // 初始化通知顺序记录（events）为0，作为后续回调的观测基准。
             var events = 0;
             // 为“blocked.OnStateChanged”追加观测或重入回调，验证通知次数及执行顺序。
-            blocked.OnStateChanged += (_, _) => events++;
+            blocked.OnStateChanged += (previousState, currentState) => events++;
             // 为“child.OnStateChanged”追加观测或重入回调，验证通知次数及执行顺序。
-            child.OnStateChanged += (_, _) => events++;
+            child.OnStateChanged += (previousState, currentState) => events++;
             // 为“child.BeforeUIShowEvent”追加观测或重入回调，验证通知次数及执行顺序。
             child.BeforeUIShowEvent += () => events++;
             // 为“child.HideActions”追加观测或重入回调，验证通知次数及执行顺序。

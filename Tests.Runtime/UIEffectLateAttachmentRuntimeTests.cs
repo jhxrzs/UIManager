@@ -49,7 +49,7 @@ namespace JH.Test_UIManager
                 // 初始化“afterCalls”为0，作为后续回调的观测基准。
                 var afterCalls = 0;
                 // 为“ui.OnStateChanged”追加观测或重入回调，验证通知次数及执行顺序。
-                ui.OnStateChanged += (_, _) => stateChanges++;
+                ui.OnStateChanged += (previousState, currentState) => stateChanges++;
                 // 为“ui.AfterUIShowedEvent”追加观测或重入回调，验证通知次数及执行顺序。
                 ui.AfterUIShowedEvent += () => afterCalls++;
                 // 为“ui.AfterUIHidedEvent”追加观测或重入回调，验证通知次数及执行顺序。
@@ -189,26 +189,28 @@ namespace JH.Test_UIManager
             // 写入动效测试字段，模拟编辑器中的序列化配置。
             SetEffectField(effect, "hideDuration", 60f);
             // 创建调用方取消源（cancellation），控制本次显隐的主动取消时机。
-            using var cancellation = new CancellationTokenSource();
-            // 启动并保存异步操作（operation），随后检查等待、取消与完成结果。
-            var operation = CaptureException(ui.HideAsync(cancellation.Token));
-            // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
-            try
+            using (var cancellation = new CancellationTokenSource())
             {
-                // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
-                yield return null;
-                // 确认异步操作（operation）的完成标志为假。
-                Assert.IsFalse(operation.IsCompleted);
-                // 确认“go.GetComponent<CanvasGroup>()”的透明度大于0.5f。
-                Assert.Greater(go.GetComponent<CanvasGroup>().alpha, 0.5f,
-                    "First Start must not replace the effect's already running transition with its endpoint.");
+                // 启动并保存异步操作（operation），随后检查等待、取消与完成结果。
+                var operation = CaptureException(ui.HideAsync(cancellation.Token));
+                // 将操作与断言纳入清理范围，保证失败时也能恢复测试环境。
+                try
+                {
+                    // 等待一帧，让 Unity 生命周期与已排队的异步续体继续推进。
+                    yield return null;
+                    // 确认异步操作（operation）的完成标志为假。
+                    Assert.IsFalse(operation.IsCompleted);
+                    // 确认“go.GetComponent<CanvasGroup>()”的透明度大于0.5f。
+                    Assert.Greater(go.GetComponent<CanvasGroup>().alpha, 0.5f,
+                        "First Start must not replace the effect's already running transition with its endpoint.");
+                }
+                // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
+                finally { cancellation.Cancel(); }
+                // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
+                yield return WaitForTask(operation);
+                // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
+                Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
             }
-            // 无论断言是否通过，都释放本轮临时资源并结束挂起任务。
-            finally { cancellation.Cancel(); }
-            // 等待“WaitForTask(operation)”，再检查操作完成后的状态。
-            yield return WaitForTask(operation);
-            // 确认异步操作（operation）的异步结果保留取消语义，不被报告为成功。
-            Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
         }
 
         /// <summary>验证动效早于 UIBase 初始化时等待正常初始行为，而不提前应用效果。</summary>
