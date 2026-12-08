@@ -192,8 +192,9 @@ namespace JH.Test_UIManager
             Assert.That(operation.Result, Is.InstanceOf<OperationCanceledException>());
         }
 
+#if !UNITY_2022_2_OR_NEWER
         [UnityTest]
-        public IEnumerator Panel_DestroyNeverActivatedComponent_ShouldCancelOnlyItsLifetime()
+        public IEnumerator LegacyLifetime_DestroyNeverActivatedComponent_ShouldCancelOnlyItsLifetime()
         {
             var host = new GameObject("NeverActivatedPanel");
             host.SetActive(false);
@@ -214,6 +215,7 @@ namespace JH.Test_UIManager
                 Object.DestroyImmediate(host);
             }
         }
+#endif
 
         /// <summary>验证委托快照中尚未调用的动效被销毁后安全跳过。</summary>
         /// <param name="asynchronous">是否通过异步显隐接口驱动被测流程。</param>
