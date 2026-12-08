@@ -13,7 +13,7 @@ UIManager 是一个基于 UniTask 的 Unity uGUI 界面管理库。通过组件�
 
 ## 环境与安装
 
-最低支持 Unity 2019.4 LTS，使用 uGUI 和 UniTask 2.5.11。Unity 2019.4 使用 uGUI 1.0.0 和 Input System 1.4.4。Unity 6 工程可以继续使用自带的 uGUI 和项目中已安装的新版 Input System。
+当前发布版本为 **2.1.0**，最低支持 **Unity 2019.4 LTS**，使用 uGUI 和 UniTask 2.5.11。Unity 2019.4 使用 uGUI 1.0.0 和 Input System 1.4.4。Unity 6 工程可以继续使用自带的 uGUI 和项目中已安装的新版 Input System。
 
 在项目的 `Packages/manifest.json` 中加入以下依赖，保留项目已有的其他条目：
 
@@ -21,18 +21,20 @@ UIManager 是一个基于 UniTask 的 Unity uGUI 界面管理库。通过组件�
 {
   "dependencies": {
     "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask#2.5.11",
-    "com.jh.uimanager": "https://github.com/jhxrzs/UIManager.git"
+    "com.jh.uimanager": "https://github.com/jhxrzs/UIManager.git#v2.1.0"
   }
 }
 ```
 
-也可以在 Unity Package Manager 中通过 Git URL 依次安装 UniTask 和 UIManager。uGUI、Input System 和 Animation 模块会随包依赖安装。使用独立 TextMesh Pro 包的工程需要保留该依赖，Unity 2019.4 可在项目清单中添加 `"com.unity.textmeshpro": "2.1.1"`。Unity 6 的 TextMesh Pro 由 uGUI 提供。
+也可以在 Unity Package Manager 中依次添加上面的 UniTask 和 UIManager Git URL。uGUI、Input System 和 Animation 模块会随包依赖安装。
+
+Unity 2019.4 工程需要单独安装 TextMesh Pro，可在同一个 `dependencies` 对象中添加 `"com.unity.textmeshpro": "2.1.1"`。其他使用独立 TextMesh Pro 包的工程应保留与编辑器匹配的版本。Unity 6 的 TextMesh Pro 由 uGUI 提供。
 
 使用键盘交互或运行基础示例时，需要在项目设置中启用 Input System。示例的鼠标按钮也使用该输入后端。
 
 已有 Unity 2019.4 工程若显式安装了 Input System 1.5.1 或 1.7.0，建议把项目清单中的版本改为 1.4.4。前两版在 Unity 2019.4 的 Windows 构建中可能把 Input System 测试程序集带进 Player，触发 NUnit 依赖错误。
 
-在自定义程序集内使用 UIManager 时，添加 `com.jh.uimanager.runtime` 和 `UniTask` 程序集引用。安装到正式项目时，建议在 Git URL 后指定标签或提交 SHA，以固定依赖版本。
+在自定义程序集内使用 UIManager 时，添加 `com.jh.uimanager.runtime` 和 `UniTask` 程序集引用。
 
 继承 `UIBase` 或 `EffectControllerBase` 并重写 `OnDestroy` 时，调用 `base.OnDestroy()`，让旧版 Unity 取消正在执行的显隐或动效并清理订阅。
 
@@ -320,7 +322,7 @@ public class ScaleEffectController : EffectControllerBase
 包内包含生命周期、动态层级、抢占、取消、异常收尾和进度过渡的 PlayMode 测试。运行测试时，在宿主工程安装 Unity Test Framework，并在 `Packages/manifest.json` 的顶层加入：
 
 ```json
-"testables": ["com.jh.uimanager"]
+"testables": ["com.jh.uimanager", "com.unity.inputsystem"]
 ```
 
 随后在 Unity Test Runner 中运行 PlayMode 测试。
